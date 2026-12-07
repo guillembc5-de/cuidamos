@@ -10,7 +10,7 @@ App web instalable (PWA) para que una familia coordine el cuidado de una persona
 - **Turnos**: semana con huecos de mañana y tarde por persona, y el reparto de turnos.
 - **Citas**: médico, lugar, quién acompaña y notas.
 - **Gastos**: quién pagó qué, cuánto le toca a cada uno y quién debe pagar a quién.
-- **Familia compartida** (con Supabase): cada uno entra con su email (código, sin contraseña), se une con un código de 6 letras y todos ven los cambios al momento. Funciona sin conexión y sube lo pendiente al volver.
+- **Familia compartida** (con Supabase): cada uno entra con su email (enlace, sin contraseña), se une con un código de 6 letras y todos ven los cambios al momento. Funciona sin conexión y sube lo pendiente al volver.
 
 Sin `config.js` relleno, la app funciona igual pero sólo en ese móvil.
 
