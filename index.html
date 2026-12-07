@@ -246,7 +246,8 @@ function welcome() {
     <div class="row"><input id="mName" placeholder="Nombre" class="grow"><button class="btn" id="mAdd">Añadir</button></div>
     <div class="chips" id="chips" style="margin-top:10px"></div>
     <div class="actions"><button class="btn block" id="start">Empezar</button></div>
-    ${sync.enabled ? `<button class="btn ghost block" id="joinExisting" style="margin-top:12px">Mi familia ya usa Cuidamos: entrar</button>` : ''}
+    ${sync.user && !sync.familyId ? `<p class="card" style="margin-top:12px">✓ Has entrado como <b>${esc(sync.user.email)}</b>. Rellena esto y pulsa <b>Empezar</b>: crearemos tu familia y te daremos el código para invitar al resto.</p>` : ''}
+    ${sync.enabled && !sync.user ? `<button class="btn ghost block" id="joinExisting" style="margin-top:12px">Mi familia ya usa Cuidamos: entrar</button>` : ''}
     <p class="muted" style="margin-top:14px">También puedes <a href="#" id="importLink">importar una copia</a> que te haya pasado otro familiar.</p>
   </div>`;
 }
@@ -264,7 +265,11 @@ function bindWelcome() {
     if (!p) return toast('Escribe a quién cuidáis');
     if (!draftMembers.length) return toast('Añade al menos una persona');
     Object.assign(S, { setup: true, patient: p, members: draftMembers, me: draftMembers[0].id });
-    save(); render(); askNotify();
+    save(); render();
+    // Si ya ha entrado con su email pero aún no tiene familia, crearla ahora con estos datos
+    if (sync.user && !sync.familyId) {
+      sync.createFamily().then(() => { render(); connectedSheet(); }).catch(err => toast(errMsg(err)));
+    } else askNotify();
   };
   $('#importLink').onclick = e => { e.preventDefault(); importData(); };
   const je = $('#joinExisting'); if (je) je.onclick = () => accountSheet();
@@ -630,7 +635,7 @@ function familySheet() {
     <button class="btn danger block" id="out" style="margin-top:14px">Cerrar sesión</button>`,
   sh => {
     sh.querySelector('#create').onclick = async e => {
-      if (!hasLocalData()) { closeSheet(); return toast('Primero rellena a quién cuidáis y quiénes sois, y luego vuelve aquí'); }
+      if (!hasLocalData()) { closeSheet(); $('#pName')?.focus(); return toast('Rellena a quién cuidáis y quiénes sois, y pulsa Empezar: la familia se crea sola'); }
       busy(e.currentTarget, true);
       try { await sync.createFamily(); connectedSheet(); render(); } catch (err) { toast(errMsg(err)); } finally { busy(e.currentTarget, false); }
     };
