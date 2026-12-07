@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2F5D50">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cuidamos">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>Cuidamos</title>
+<style>
+  :root {
+    --bg: #F6F2EA; --card: #FFFDF9; --ink: #1F2B27; --muted: #6B7570;
+    --line: #E4DDD0; --brand: #2F5D50; --brand-soft: #E3ECE7;
+    --alert: #D9674E; --alert-soft: #FBE7E1; --ok: #3E8A5F;
+    --r: 16px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  .app { max-width: 560px; margin: 0 auto; min-height: 100vh; padding-bottom: 170px; }
+
+  header { padding: calc(18px + env(safe-area-inset-top)) 20px 10px; display: flex;
+    align-items: center; justify-content: space-between; gap: 12px; }
+  header .eyebrow { font-size: 13px; color: var(--muted); }
+  header h1 { margin: 0; font-size: 24px; letter-spacing: -.01em; }
+  .me { display: flex; align-items: center; gap: 8px; background: var(--card);
+    border: 1px solid var(--line); border-radius: 999px; padding: 4px 6px 4px 4px; cursor: pointer; }
+  .me select { border: 0; background: transparent; font-size: 14px; padding-right: 2px; cursor: pointer; }
+
+  main { padding: 6px 16px 0; }
+  h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
+    margin: 22px 4px 10px; font-weight: 600; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r);
+    padding: 14px 16px; margin-bottom: 10px; }
+  .row { display: flex; align-items: center; gap: 12px; }
+  .grow { flex: 1; min-width: 0; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .big { font-size: 18px; font-weight: 600; }
+  .avatar { width: 30px; height: 30px; border-radius: 50%; display: inline-grid; place-items: center;
+    color: #fff; font-size: 13px; font-weight: 700; flex: none; }
+  .avatar.sm { width: 22px; height: 22px; font-size: 11px; }
+  .empty { text-align: center; color: var(--muted); padding: 22px 12px; font-size: 15px; }
+
+  .dose { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .dose:first-child { border-top: 0; padding-top: 2px; }
+  .time { font-variant-numeric: tabular-nums; font-weight: 700; width: 52px; }
+  .check { width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--line); background: #fff;
+    cursor: pointer; display: grid; place-items: center; flex: none; transition: .15s; }
+  .check.done { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .check svg { width: 20px; height: 20px; }
+  .late .time { color: var(--alert); }
+  .pill { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px;
+    background: var(--brand-soft); color: var(--brand); font-weight: 600; }
+  .pill.alert { background: var(--alert-soft); color: var(--alert); }
+
+  .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 4px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 12px; }
+  .stat b { display: block; font-size: 22px; }
+  .stat span { font-size: 12px; color: var(--muted); }
+
+  .btn { border: 0; border-radius: 12px; padding: 12px 16px; font-weight: 600; cursor: pointer;
+    background: var(--brand); color: #fff; }
+  .btn.ghost { background: transparent; color: var(--brand); border: 1px solid var(--line); }
+  .btn.danger { background: transparent; color: var(--alert); padding: 6px 8px; }
+  .btn.block { width: 100%; }
+  .icon-btn { border: 0; background: transparent; cursor: pointer; color: var(--muted); padding: 6px; font-size: 18px; }
+
+  .fab { position: fixed; right: max(20px, calc(50% - 260px)); bottom: calc(88px + env(safe-area-inset-bottom));
+    width: 56px; height: 56px; border-radius: 18px; border: 0; background: var(--alert); color: #fff;
+    font-size: 30px; line-height: 1; cursor: pointer; box-shadow: 0 6px 18px rgba(217,103,78,.35); }
+
+  nav { position: fixed; bottom: 0; left: 0; right: 0; background: var(--card); border-top: 1px solid var(--line);
+    padding-bottom: env(safe-area-inset-bottom); }
+  nav .in { max-width: 560px; margin: 0 auto; display: grid; grid-template-columns: repeat(5, 1fr); }
+  nav button { border: 0; background: none; padding: 10px 0 12px; cursor: pointer; color: var(--muted);
+    font-size: 11px; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  nav button svg { width: 24px; height: 24px; }
+  nav button.on { color: var(--brand); font-weight: 700; }
+
+  /* Turnos */
+  .week-nav { display: flex; align-items: center; justify-content: space-between; margin: 10px 4px; }
+  .day { display: grid; grid-template-columns: 44px minmax(0,1fr) minmax(0,1fr); gap: 8px; align-items: center; padding: 8px 0;
+    border-top: 1px solid var(--line); }
+  .day:first-child { border-top: 0; }
+  .day.today .dname { color: var(--brand); font-weight: 700; }
+  .slot { border: 1px dashed var(--line); border-radius: 10px; padding: 8px; font-size: 14px; cursor: pointer;
+    background: transparent; text-align: left; display: flex; align-items: center; gap: 6px; min-height: 40px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .slot.filled { border-style: solid; background: #fff; }
+  .slot .lbl { font-size: 11px; color: var(--muted); display: block; }
+
+  /* Gastos */
+  .balance { display: flex; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--line); }
+  .balance:first-child { border-top: 0; }
+  .pos { color: var(--ok); font-weight: 700; } .neg { color: var(--alert); font-weight: 700; }
+
+  /* Hoja modal */
+  .sheet-bg { position: fixed; inset: 0; background: rgba(20,30,27,.4); display: none; z-index: 10; }
+  .sheet-bg.open { display: block; }
+  .sheet { position: fixed; left: 0; right: 0; bottom: 0; max-width: 560px; margin: 0 auto; background: var(--bg);
+    border-radius: 22px 22px 0 0; padding: 20px 18px calc(20px + env(safe-area-inset-bottom)); max-height: 88vh; overflow: auto; }
+  .sheet h3 { margin: 0 0 14px; font-size: 20px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 5px; font-weight: 600; }
+  input, select, textarea { width: 100%; border: 1px solid var(--line); background: #fff; border-radius: 12px;
+    padding: 12px; font-size: 16px; }
+  textarea { min-height: 90px; resize: vertical; }
+  .actions { display: flex; gap: 10px; margin-top: 18px; }
+  .actions .btn { flex: 1; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 6px 10px 6px 12px;
+    display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+  .chip button { border: 0; background: none; cursor: pointer; color: var(--muted); font-size: 16px; padding: 0 2px; }
+
+  /* Bienvenida */
+  .welcome { padding: calc(40px + env(safe-area-inset-top)) 22px 40px; max-width: 520px; margin: 0 auto; }
+  .welcome img { width: 72px; height: 72px; }
+  .welcome h1 { font-size: 30px; line-height: 1.15; margin: 18px 0 8px; letter-spacing: -.02em; }
+  .welcome p { color: var(--muted); margin: 0 0 18px; }
+
+  .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(150px + env(safe-area-inset-bottom));
+    background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; opacity: 0;
+    transition: .2s; pointer-events: none; z-index: 20; }
+  .toast.show { opacity: 1; }
+  .sync-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-left: 4px; vertical-align: middle; background: var(--ok); }
+  .sync-dot[data-s="subiendo"] { background: #C08A2E; }
+  .sync-dot[data-s="sin conexión"], .sync-dot[data-s="error"] { background: var(--alert); }
+  .code { font-size: 32px; font-weight: 800; letter-spacing: .2em; text-align: center; padding: 14px;
+    background: var(--card); border: 1px dashed var(--brand); border-radius: var(--r); color: var(--brand); }
+  .log-item { padding: 10px 0; border-top: 1px solid var(--line); }
+  .log-item:first-child { border-top: 0; padding-top: 0; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div class="sheet-bg" id="sheetBg"><div class="sheet" id="sheet"></div></div>
+<div class="toast" id="toast"></div>
+
+<script src="config.js"></script>
+<script src="sync.js"></script>
+<script>
+/* ================= Datos ================= */
+const KEY = 'cuidamos:v1';
+const COLORS = ['#2F5D50', '#D9674E', '#4A6FA5', '#9B6BA8', '#C08A2E', '#3E8A5F', '#7A5C4F'];
+const uid = () => Math.random().toString(36).slice(2, 9);
+const dkey = (d = new Date()) => d.toLocaleDateString('sv-SE'); // AAAA-MM-DD en hora local
+const nowHM = () => new Date().toTimeString().slice(0, 5);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const eur = n => n.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
+
+function blank() {
+  return { setup: false, patient: '', members: [], me: null, meds: [], doses: {}, shifts: {},
+           appts: [], expenses: [], log: [], notified: {} };
+}
+let S = load();
+function load() { try { return Object.assign(blank(), JSON.parse(localStorage.getItem(KEY))); } catch { return blank(); } }
+function saveLocal() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* sin almacenamiento: la app sigue en memoria */ } }
+function save() { saveLocal(); sync.onLocalSave(); }
+
+/* ---------- Sincronización con la familia (sync.js + config.js) ---------- */
+let needsRender = false;
+// Si sync.js no carga, la app sigue funcionando sólo en este móvil
+const NO_SYNC = { enabled: false, status: 'off', user: null, code: null, familyId: null, pendingCount: 0,
+  start: async () => {}, onLocalSave() {}, flush: async () => {}, signOut: async () => {} };
+const sync = !window.CuidamosSync ? NO_SYNC : CuidamosSync.createSync({
+  config: window.CUIDAMOS_CONFIG,
+  getState: () => S,
+  setShared(shared) {
+    Object.assign(S, shared);
+    if (S.patient && S.members.length) S.setup = true;
+    if (!member(S.me)) S.me = S.members[0]?.id || null;
+    saveLocal();
+    if ($('#sheetBg').classList.contains('open')) needsRender = true; else render();
+  },
+  onStatus() { const d = $('#syncDot'); if (d) { d.dataset.s = sync.status; d.title = syncLabel(); } },
+});
+function syncLabel() {
+  return { ok: 'Sincronizado', subiendo: 'Guardando…', 'sin conexión': `Sin conexión: ${sync.pendingCount} cambio(s) se subirán al volver`,
+    error: 'No se pudo sincronizar, se reintentará' }[sync.status] || '';
+}
+
+const member = id => S.members.find(m => m.id === id);
+const avatar = (id, sm) => { const m = member(id); if (!m) return '';
+  return `<span class="avatar ${sm ? 'sm' : ''}" style="background:${m.color}" title="${esc(m.name)}">${esc(m.name[0].toUpperCase())}</span>`; };
+const name = id => member(id)?.name ?? '—';
+
+let tab = 'hoy';
+let weekOffset = 0;
+
+/* ================= Utilidades UI ================= */
+const $ = s => document.querySelector(s);
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 1800); }
+function openSheet(html, onMount) { $('#sheet').innerHTML = html; $('#sheetBg').classList.add('open'); onMount && onMount($('#sheet')); }
+function closeSheet() { $('#sheetBg').classList.remove('open'); if (needsRender) { needsRender = false; render(); } }
+$('#sheetBg').addEventListener('click', e => { if (e.target.id === 'sheetBg') closeSheet(); });
+
+const ICON = {
+  hoy: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
+  med: '<rect x="3" y="9" width="18" height="7" rx="3.5" transform="rotate(-35 12 12.5)"/><path d="M9.2 8.6l5.2 7.4"/>',
+  turnos: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  citas: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  gastos: '<rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20M6 15h4"/>',
+};
+const svg = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+const CHECK = svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>');
+
+/* ================= Render ================= */
+function render() {
+  const root = $('#root');
+  if (!S.setup) { root.innerHTML = welcome(); bindWelcome(); return; }
+  const views = { hoy: viewHoy, med: viewMed, turnos: viewTurnos, citas: viewCitas, gastos: viewGastos };
+  const labels = { hoy: 'Hoy', med: 'Medicación', turnos: 'Turnos', citas: 'Citas', gastos: 'Gastos' };
+  root.innerHTML = `
+    <div class="app">
+      <header>
+        <div><div class="eyebrow">Cuidando a ${sync.familyId ? `<span id="syncDot" class="sync-dot" data-s="${sync.status}" title="${syncLabel()}"></span>` : ''}</div><h1>${esc(S.patient)}</h1></div>
+        <label class="me" title="¿Quién eres?">${avatar(S.me)}
+          <select id="meSel" aria-label="Quién eres">${S.members.map(m => `<option value="${m.id}" ${m.id === S.me ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
+        </label>
+      </header>
+      <main>${views[tab]()}</main>
+      ${['med', 'citas', 'gastos', 'hoy'].includes(tab) ? `<button class="fab" id="fab" aria-label="Añadir">+</button>` : ''}
+      <nav><div class="in">${Object.keys(labels).map(k =>
+        `<button data-tab="${k}" class="${k === tab ? 'on' : ''}">${svg(ICON[k])}${labels[k]}</button>`).join('')}</div></nav>
+    </div>`;
+  root.querySelectorAll('nav button').forEach(b => b.onclick = () => { tab = b.dataset.tab; render(); scrollTo(0, 0); });
+  $('#meSel').onchange = e => { S.me = e.target.value; save(); render(); };
+  const fab = $('#fab');
+  if (fab) fab.onclick = { hoy: addLog, med: () => editMed(), citas: () => editAppt(), gastos: addExpense }[tab];
+  bindView();
+}
+
+/* ---------- Bienvenida ---------- */
+let draftMembers = [];
+function welcome() {
+  return `<div class="welcome">
+    <img src="icon.svg" alt="">
+    <h1>Cuidar a quien quieres, sin perder el hilo</h1>
+    <p>Medicación con avisos, turnos de visita, citas médicas y gastos compartidos. Todo en un sitio para toda la familia.</p>
+    <label for="pName">¿A quién cuidáis?</label>
+    <input id="pName" placeholder="Ej.: Mamá, el abuelo Paco…" value="${esc(S.patient)}">
+    <label for="mName">¿Quiénes os encargáis? (empieza por ti)</label>
+    <div class="row"><input id="mName" placeholder="Nombre" class="grow"><button class="btn" id="mAdd">Añadir</button></div>
+    <div class="chips" id="chips" style="margin-top:10px"></div>
+    <div class="actions"><button class="btn block" id="start">Empezar</button></div>
+    ${sync.enabled ? `<button class="btn ghost block" id="joinExisting" style="margin-top:12px">Mi familia ya usa Cuidamos: entrar</button>` : ''}
+    <p class="muted" style="margin-top:14px">También puedes <a href="#" id="importLink">importar una copia</a> que te haya pasado otro familiar.</p>
+  </div>`;
+}
+function bindWelcome() {
+  const chips = () => { $('#chips').innerHTML = draftMembers.map((m, i) =>
+    `<span class="chip"><span class="avatar sm" style="background:${m.color}">${esc(m.name[0].toUpperCase())}</span>${esc(m.name)}${i === 0 ? ' <span class="muted">(tú)</span>' : ''}<button data-i="${i}" aria-label="Quitar">×</button></span>`).join('');
+    $('#chips').querySelectorAll('button').forEach(b => b.onclick = () => { draftMembers.splice(+b.dataset.i, 1); chips(); }); };
+  const add = () => { const v = $('#mName').value.trim(); if (!v) return;
+    draftMembers.push({ id: uid(), name: v, color: COLORS[draftMembers.length % COLORS.length] }); $('#mName').value = ''; $('#mName').focus(); chips(); };
+  $('#mAdd').onclick = add;
+  $('#mName').onkeydown = e => { if (e.key === 'Enter') add(); };
+  $('#start').onclick = () => {
+    if ($('#mName').value.trim()) add();
+    const p = $('#pName').value.trim();
+    if (!p) return toast('Escribe a quién cuidáis');
+    if (!draftMembers.length) return toast('Añade al menos una persona');
+    Object.assign(S, { setup: true, patient: p, members: draftMembers, me: draftMembers[0].id });
+    save(); render(); askNotify();
+  };
+  $('#importLink').onclick = e => { e.preventDefault(); importData(); };
+  const je = $('#joinExisting'); if (je) je.onclick = () => accountSheet();
+  chips();
+}
+
+/* ---------- Hoy ---------- */
+function todaysDoses() {
+  const list = [];
+  S.meds.filter(m => m.active !== false).forEach(m => m.times.forEach(t => list.push({ med: m, time: t })));
+  return list.sort((a, b) => a.time.localeCompare(b.time));
+}
+function viewHoy() {
+  const today = dkey(), given = S.doses[today] || {}, doses = todaysDoses(), hm = nowHM();
+  const done = doses.filter(d => given[d.med.id + '|' + d.time]).length;
+  const shift = S.shifts[today] || {};
+  const next = S.appts.filter(a => a.date >= today).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0];
+  const dateTxt = new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+  return `
+    <p class="muted" style="margin:0 4px">${dateTxt.charAt(0).toUpperCase() + dateTxt.slice(1)}</p>
+    <div class="summary">
+      <div class="stat"><b>${done}/${doses.length}</b><span>tomas hechas</span></div>
+      <div class="stat"><b>${shift.m ? avatar(shift.m, 1) : '—'} ${shift.t ? avatar(shift.t, 1) : ''}</b><span>turno de hoy</span></div>
+      <div class="stat"><b>${next ? new Date(next.date + 'T00:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }) : '—'}</b><span>próxima cita</span></div>
+    </div>
+
+    <h2>Medicación de hoy</h2>
+    <div class="card">${doses.length ? doses.map(d => {
+      const k = d.med.id + '|' + d.time, g = given[k], late = !g && d.time < hm;
+      return `<div class="dose ${late ? 'late' : ''}">
+        <span class="time">${d.time}</span>
+        <div class="grow"><div><b>${esc(d.med.name)}</b> <span class="muted">${esc(d.med.dose)}</span></div>
+          <div class="muted">${g ? `${avatar(g.by, 1)} Se la dio ${esc(name(g.by))} a las ${g.at}` : late ? '<span class="pill alert">Pendiente</span>' : 'Aún no toca'}</div></div>
+        <button class="check ${g ? 'done' : ''}" data-dose="${k}" aria-label="Marcar como dada">${g ? CHECK : ''}</button>
+      </div>`; }).join('') : `<div class="empty">Sin medicación todavía.<br><a href="#" data-go="med">Añade la primera</a></div>`}</div>
+
+    ${next ? `<h2>Próxima cita</h2>${apptCard(next)}` : ''}
+
+    <h2>Diario</h2>
+    <div class="card">${S.log.length ? S.log.slice(0, 8).map(l => `
+      <div class="log-item"><div class="row">${avatar(l.by, 1)}<span class="muted grow">${esc(name(l.by))} · ${new Date(l.ts).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span></div>
+      <div style="margin-top:4px">${esc(l.text)}</div></div>`).join('')
+      : `<div class="empty">Apunta cómo ha ido el día (comió bien, estaba cansada, ha llamado el médico…) para que todos estéis al tanto. Pulsa +.</div>`}</div>
+
+    <h2>Ajustes</h2>
+    <div class="card">
+      <div class="row" style="flex-wrap:wrap;gap:8px">
+        ${sync.enabled ? `<button class="btn" id="accountBtn">${sync.familyId ? 'Familia conectada ✓' : 'Compartir con la familia'}</button>` : ''}
+        <button class="btn ghost" id="notifyBtn">${'Notification' in window && Notification.permission === 'granted' ? 'Avisos activados ✓' : 'Activar avisos de medicación'}</button>
+        <button class="btn ghost" id="membersBtn">Familia</button>
+        <button class="btn ghost" id="exportBtn">Exportar copia</button>
+        ${sync.familyId ? '' : '<button class="btn ghost" id="importBtn">Importar</button>'}
+      </div>
+      <p class="muted" style="margin:10px 0 0">${sync.familyId
+        ? `Todo lo que apuntes se comparte al momento con tu familia. Código para invitar: <b>${esc(sync.code)}</b>`
+        : sync.enabled ? 'Ahora los datos sólo están en este móvil. Pulsa «Compartir con la familia» para que todos veáis lo mismo.'
+        : 'Los datos se guardan en este dispositivo. Para compartirlos, exporta una copia y envíasela a tu familia.'}</p>
+    </div>`;
+}
+
+/* ---------- Medicación ---------- */
+function viewMed() {
+  return `<h2>Medicamentos</h2>${S.meds.length ? S.meds.map(m => `
+    <div class="card"><div class="row">
+      <div class="grow"><div class="big">${esc(m.name)}</div>
+        <div class="muted">${esc(m.dose)}${m.notes ? ' · ' + esc(m.notes) : ''}</div>
+        <div style="margin-top:8px" class="chips">${m.times.map(t => `<span class="pill">${t}</span>`).join('')}</div></div>
+      <button class="icon-btn" data-edit-med="${m.id}" aria-label="Editar">✎</button>
+    </div></div>`).join('') : `<div class="card empty">Pulsa + para añadir un medicamento con sus horas.</div>`}
+    <h2>Últimos 7 días</h2><div class="card">${adherence()}</div>`;
+}
+function adherence() {
+  const doses = todaysDoses(); if (!doses.length) return '<div class="empty">Sin datos aún.</div>';
+  let out = '';
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(); d.setDate(d.getDate() - i); const k = dkey(d), g = S.doses[k] || {};
+    const n = doses.filter(x => g[x.med.id + '|' + x.time]).length;
+    out += `<div class="balance"><span>${d.toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric' })}</span>
+      <span class="${n === doses.length ? 'pos' : i === 0 ? '' : 'neg'}">${n}/${doses.length}</span></div>`;
+  }
+  return out;
+}
+function editMed(id) {
+  const m = S.meds.find(x => x.id === id) || { name: '', dose: '', times: ['09:00'], notes: '' };
+  let times = [...m.times];
+  openSheet(`<h3>${id ? 'Editar' : 'Nuevo'} medicamento</h3>
+    <label>Nombre</label><input id="f1" value="${esc(m.name)}" placeholder="Ej.: Sintrom">
+    <label>Dosis</label><input id="f2" value="${esc(m.dose)}" placeholder="Ej.: 1 pastilla, 5 ml">
+    <label>Horas</label><div class="chips" id="tchips"></div>
+    <div class="row" style="margin-top:8px"><input type="time" id="tNew" value="21:00" class="grow"><button class="btn ghost" id="tAdd">Añadir hora</button></div>
+    <label>Notas</label><input id="f3" value="${esc(m.notes)}" placeholder="Ej.: con el desayuno">
+    <div class="actions">${id ? '<button class="btn danger" id="del">Eliminar</button>' : ''}<button class="btn ghost" id="cancel">Cancelar</button><button class="btn" id="ok">Guardar</button></div>`,
+  sh => {
+    const draw = () => { sh.querySelector('#tchips').innerHTML = times.sort().map((t, i) => `<span class="chip">${t}<button data-i="${i}">×</button></span>`).join('');
+      sh.querySelectorAll('#tchips button').forEach(b => b.onclick = () => { times.splice(+b.dataset.i, 1); draw(); }); };
+    draw();
+    sh.querySelector('#tAdd').onclick = () => { const v = sh.querySelector('#tNew').value; if (v && !times.includes(v)) times.push(v); draw(); };
+    sh.querySelector('#cancel').onclick = closeSheet;
+    if (id) sh.querySelector('#del').onclick = () => { if (confirm('¿Eliminar este medicamento?')) { S.meds = S.meds.filter(x => x.id !== id); save(); closeSheet(); render(); } };
+    sh.querySelector('#ok').onclick = () => {
+      const n = sh.querySelector('#f1').value.trim(); if (!n) return toast('Falta el nombre'); if (!times.length) return toast('Añade al menos una hora');
+      const data = { name: n, dose: sh.querySelector('#f2').value.trim(), notes: sh.querySelector('#f3').value.trim(), times: times.sort() };
+      const cur = id && S.meds.find(x => x.id === id); // releer: otro familiar pudo cambiarlo mientras
+      if (cur) Object.assign(cur, data); else S.meds.push({ id: id || uid(), active: true, ...data });
+      save(); closeSheet(); render(); toast('Guardado');
+    };
+  });
+}
+
+/* ---------- Turnos ---------- */
+function weekDays() {
+  const d = new Date(); const dow = (d.getDay() + 6) % 7; d.setDate(d.getDate() - dow + weekOffset * 7);
+  return [...Array(7)].map((_, i) => { const x = new Date(d); x.setDate(d.getDate() + i); return x; });
+}
+function viewTurnos() {
+  const days = weekDays(), today = dkey();
+  const count = {}; days.forEach(d => { const s = S.shifts[dkey(d)] || {}; [s.m, s.t].forEach(x => x && (count[x] = (count[x] || 0) + 1)); });
+  const slot = (k, part, lbl) => { const v = (S.shifts[k] || {})[part];
+    return `<button class="slot ${v ? 'filled' : ''}" data-slot="${k}|${part}"><span>${v ? avatar(v, 1) : ''}</span><span><span class="lbl">${lbl}</span>${v ? esc(name(v)) : 'Libre'}</span></button>`; };
+  return `
+    <div class="week-nav"><button class="icon-btn" id="wPrev">‹</button>
+      <b>${days[0].toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })} – ${days[6].toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}</b>
+      <button class="icon-btn" id="wNext">›</button></div>
+    <div class="card">${days.map(d => { const k = dkey(d);
+      return `<div class="day ${k === today ? 'today' : ''}"><span class="dname">${d.toLocaleDateString('es-ES', { weekday: 'short' })}<br><span class="muted">${d.getDate()}</span></span>
+        ${slot(k, 'm', 'Mañana')}${slot(k, 't', 'Tarde')}</div>`; }).join('')}</div>
+    <h2>Reparto de esta semana</h2>
+    <div class="card">${S.members.map(m => `<div class="balance"><span class="row">${avatar(m.id, 1)} ${esc(m.name)}</span><b>${count[m.id] || 0} turnos</b></div>`).join('')}</div>
+    <p class="muted" style="margin:4px">Toca un hueco para asignarlo. Vuelve a tocar para cambiarlo o dejarlo libre.</p>`;
+}
+function pickShift(k, part) {
+  const cur = (S.shifts[k] || {})[part];
+  openSheet(`<h3>${part === 'm' ? 'Mañana' : 'Tarde'} · ${new Date(k + 'T00:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric' })}</h3>
+    ${S.members.map(m => `<button class="card row" style="width:100%;cursor:pointer;text-align:left" data-pick="${m.id}">${avatar(m.id)}<span class="grow">${esc(m.name)}</span>${cur === m.id ? '✓' : ''}</button>`).join('')}
+    <button class="btn ghost block" data-pick="">Dejar libre</button>`,
+  sh => sh.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => {
+    S.shifts[k] = S.shifts[k] || {}; S.shifts[k][part] = b.dataset.pick || null; save(); closeSheet(); render(); }));
+}
+
+/* ---------- Citas ---------- */
+function apptCard(a) {
+  const d = new Date(a.date + 'T' + (a.time || '00:00'));
+  return `<div class="card"><div class="row">
+    <div style="text-align:center;width:48px"><div class="muted" style="font-size:12px;text-transform:uppercase">${d.toLocaleDateString('es-ES', { month: 'short' })}</div><div class="big" style="font-size:24px">${d.getDate()}</div></div>
+    <div class="grow"><b>${esc(a.title)}</b><div class="muted">${a.time ? a.time + ' · ' : ''}${esc(a.place)}</div>
+      <div class="muted" style="margin-top:4px">${a.with ? `${avatar(a.with, 1)} Acompaña ${esc(name(a.with))}` : '<span class="pill alert">Nadie acompaña aún</span>'}</div></div>
+    <button class="icon-btn" data-edit-appt="${a.id}" aria-label="Editar">✎</button></div></div>`;
+}
+function viewCitas() {
+  const today = dkey(), sorted = [...S.appts].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  const up = sorted.filter(a => a.date >= today), past = sorted.filter(a => a.date < today).reverse();
+  return `<h2>Próximas</h2>${up.length ? up.map(apptCard).join('') : '<div class="card empty">No hay citas. Pulsa + para añadir una.</div>'}
+    ${past.length ? `<h2>Pasadas</h2>${past.slice(0, 10).map(apptCard).join('')}` : ''}`;
+}
+function editAppt(id) {
+  const a = S.appts.find(x => x.id === id) || { title: '', date: dkey(), time: '10:00', place: '', with: '', notes: '' };
+  openSheet(`<h3>${id ? 'Editar' : 'Nueva'} cita</h3>
+    <label>Qué</label><input id="a1" value="${esc(a.title)}" placeholder="Ej.: Cardiólogo">
+    <div class="row"><div class="grow"><label>Día</label><input type="date" id="a2" value="${a.date}"></div><div class="grow"><label>Hora</label><input type="time" id="a3" value="${a.time}"></div></div>
+    <label>Dónde</label><input id="a4" value="${esc(a.place)}" placeholder="Ej.: Hospital Clínic, planta 3">
+    <label>Quién acompaña</label><select id="a5"><option value="">Sin decidir</option>${S.members.map(m => `<option value="${m.id}" ${a.with === m.id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
+    <label>Notas (qué preguntar, qué llevar…)</label><textarea id="a6">${esc(a.notes)}</textarea>
+    <div class="actions">${id ? '<button class="btn danger" id="del">Eliminar</button>' : ''}<button class="btn ghost" id="cancel">Cancelar</button><button class="btn" id="ok">Guardar</button></div>`,
+  sh => {
+    sh.querySelector('#cancel').onclick = closeSheet;
+    if (id) sh.querySelector('#del').onclick = () => { if (confirm('¿Eliminar esta cita?')) { S.appts = S.appts.filter(x => x.id !== id); save(); closeSheet(); render(); } };
+    sh.querySelector('#ok').onclick = () => {
+      const t = sh.querySelector('#a1').value.trim(), d = sh.querySelector('#a2').value;
+      if (!t || !d) return toast('Falta qué y cuándo');
+      const data = { title: t, date: d, time: sh.querySelector('#a3').value, place: sh.querySelector('#a4').value.trim(), with: sh.querySelector('#a5').value, notes: sh.querySelector('#a6').value.trim() };
+      const cur = id && S.appts.find(x => x.id === id);
+      if (cur) Object.assign(cur, data); else S.appts.push({ id: id || uid(), ...data });
+      save(); closeSheet(); render(); toast('Cita guardada');
+    };
+  });
+}
+
+/* ---------- Gastos ---------- */
+function balances() {
+  const total = S.expenses.reduce((s, e) => s + e.amount, 0), share = S.members.length ? total / S.members.length : 0;
+  const bal = S.members.map(m => ({ id: m.id, paid: S.expenses.filter(e => e.paidBy === m.id).reduce((s, e) => s + e.amount, 0) }))
+    .map(b => ({ ...b, net: Math.round((b.paid - share) * 100) / 100 }));
+  // Quién paga a quién: emparejar deudores con acreedores
+  const debt = bal.filter(b => b.net < -0.005).map(b => ({ ...b, left: -b.net })), cred = bal.filter(b => b.net > 0.005).map(b => ({ ...b, left: b.net }));
+  const moves = []; let i = 0, j = 0;
+  while (i < debt.length && j < cred.length) {
+    const x = Math.min(debt[i].left, cred[j].left); moves.push({ from: debt[i].id, to: cred[j].id, amount: x });
+    debt[i].left -= x; cred[j].left -= x; if (debt[i].left < 0.005) i++; if (cred[j].left < 0.005) j++;
+  }
+  return { total, bal, moves };
+}
+function viewGastos() {
+  const { total, bal, moves } = balances();
+  return `<div class="summary" style="grid-template-columns:1fr 1fr">
+      <div class="stat"><b>${eur(total)}</b><span>gastado en total</span></div>
+      <div class="stat"><b>${eur(S.members.length ? total / S.members.length : 0)}</b><span>le toca a cada uno</span></div></div>
+    <h2>Cuentas</h2><div class="card">${bal.map(b => `<div class="balance"><span class="row">${avatar(b.id, 1)} <span>${esc(name(b.id))}<br><span class="muted">pagó ${eur(b.paid)}</span></span></span>
+      <span class="${b.net >= 0 ? 'pos' : 'neg'}">${b.net >= 0 ? '+' : ''}${eur(b.net)}</span></div>`).join('')}</div>
+    ${moves.length ? `<h2>Para quedar en paz</h2><div class="card">${moves.map(m => `<div class="balance"><span>${esc(name(m.from))} → ${esc(name(m.to))}</span><b>${eur(m.amount)}</b></div>`).join('')}
+      <button class="btn ghost block" id="settle" style="margin-top:10px">Marcar todo como saldado</button></div>` : ''}
+    <h2>Movimientos</h2>${S.expenses.length ? `<div class="card">${[...S.expenses].reverse().map(e => `<div class="balance"><span class="row">${avatar(e.paidBy, 1)}<span>${esc(e.concept)}<br><span class="muted">${new Date(e.date + 'T00:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}</span></span></span>
+      <span class="row"><b>${eur(e.amount)}</b><button class="icon-btn" data-del-exp="${e.id}" aria-label="Borrar">×</button></span></div>`).join('')}</div>` : '<div class="card empty">Farmacia, pañales, taxi al hospital… Pulsa + para apuntar un gasto.</div>'}`;
+}
+function addExpense() {
+  openSheet(`<h3>Nuevo gasto</h3>
+    <label>Concepto</label><input id="e1" placeholder="Ej.: Farmacia">
+    <div class="row"><div class="grow"><label>Importe (€)</label><input id="e2" inputmode="decimal" placeholder="0,00"></div><div class="grow"><label>Día</label><input type="date" id="e3" value="${dkey()}"></div></div>
+    <label>Quién lo pagó</label><select id="e4">${S.members.map(m => `<option value="${m.id}" ${m.id === S.me ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
+    <div class="actions"><button class="btn ghost" id="cancel">Cancelar</button><button class="btn" id="ok">Guardar</button></div>`,
+  sh => { sh.querySelector('#cancel').onclick = closeSheet;
+    sh.querySelector('#ok').onclick = () => {
+      const c = sh.querySelector('#e1').value.trim(), a = parseFloat(sh.querySelector('#e2').value.replace(',', '.'));
+      if (!c || !(a > 0)) return toast('Falta concepto o importe');
+      S.expenses.push({ id: uid(), concept: c, amount: Math.round(a * 100) / 100, date: sh.querySelector('#e3').value, paidBy: sh.querySelector('#e4').value });
+      save(); closeSheet(); render(); toast('Gasto apuntado'); }; });
+}
+
+/* ---------- Diario y familia ---------- */
+function addLog() {
+  openSheet(`<h3>Apuntar en el diario</h3><textarea id="l1" placeholder="¿Cómo ha ido hoy?"></textarea>
+    <div class="actions"><button class="btn ghost" id="cancel">Cancelar</button><button class="btn" id="ok">Guardar</button></div>`,
+  sh => { sh.querySelector('#l1').focus(); sh.querySelector('#cancel').onclick = closeSheet;
+    sh.querySelector('#ok').onclick = () => { const t = sh.querySelector('#l1').value.trim(); if (!t) return;
+      S.log.unshift({ id: uid(), ts: Date.now(), by: S.me, text: t }); save(); closeSheet(); render(); }; });
+}
+function editMembers() {
+  openSheet(`<h3>Familia</h3>
+    <label>A quién cuidáis</label><input id="p1" value="${esc(S.patient)}">
+    <label>Quiénes os encargáis</label>
+    ${S.members.map(m => `<div class="card row">${avatar(m.id)}<span class="grow">${esc(m.name)}</span>${S.members.length > 1 ? `<button class="btn danger" data-rm="${m.id}">Quitar</button>` : ''}</div>`).join('')}
+    <div class="row"><input id="m1" placeholder="Nombre" class="grow"><button class="btn ghost" id="mAdd">Añadir</button></div>
+    <div class="actions"><button class="btn" id="ok">Listo</button></div>
+    <button class="btn danger block" id="reset" style="margin-top:20px">Borrar todos los datos de este móvil</button>`,
+  sh => {
+    sh.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { const id = b.dataset.rm;
+      if (!confirm(`¿Quitar a ${name(id)}? Sus gastos y turnos se quedan apuntados.`)) return;
+      S.members = S.members.filter(m => m.id !== id); if (S.me === id) S.me = S.members[0].id; save(); editMembers(); render(); });
+    sh.querySelector('#mAdd').onclick = () => { const v = sh.querySelector('#m1').value.trim(); if (!v) return;
+      const used = S.members.map(m => m.color); S.members.push({ id: uid(), name: v, color: COLORS.find(c => !used.includes(c)) || COLORS[S.members.length % COLORS.length] });
+      save(); editMembers(); render(); };
+    sh.querySelector('#ok').onclick = () => { const p = sh.querySelector('#p1').value.trim(); if (p) S.patient = p; save(); closeSheet(); render(); };
+    sh.querySelector('#reset').onclick = () => { if (confirm('Se borrará todo lo guardado en este dispositivo. No se puede deshacer. ¿Seguro?')) {
+      // Primero desconectar, para que borrar este móvil no borre nada de la familia
+      if (sync.familyId || sync.user) sync.signOut().catch(() => {});
+      try { localStorage.removeItem(KEY); } catch {} S = blank(); draftMembers = []; closeSheet(); render(); } };
+  });
+}
+
+/* ---------- Exportar / importar ---------- */
+function exportData() {
+  const blob = new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' });
+  const file = new File([blob], `cuidamos-${dkey()}.json`, { type: 'application/json' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: 'Datos de Cuidamos' }).catch(() => {}); return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); toast('Copia descargada');
+}
+function importData() {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/json,.json';
+  inp.onchange = async () => { try { const d = JSON.parse(await inp.files[0].text());
+      if (!d.members || !d.patient) throw 0;
+      if (S.setup && !confirm('Esto reemplazará los datos de este móvil por los de la copia. ¿Seguir?')) return;
+      const keepMe = S.me; S = Object.assign(blank(), d); S.setup = true;
+      if (!member(S.me)) S.me = member(keepMe) ? keepMe : S.members[0].id;
+      save(); render(); toast('Datos importados');
+    } catch { toast('Ese archivo no es una copia de Cuidamos'); } };
+  inp.click();
+}
+
+/* ---------- Eventos de cada vista ---------- */
+function bindView() {
+  document.querySelectorAll('[data-dose]').forEach(b => b.onclick = () => {
+    const k = b.dataset.dose, t = dkey(); S.doses[t] = S.doses[t] || {};
+    if (S.doses[t][k]) { if (!confirm('¿Desmarcar esta toma?')) return; delete S.doses[t][k]; }
+    else S.doses[t][k] = { by: S.me, at: nowHM() };
+    save(); render(); });
+  document.querySelectorAll('[data-go]').forEach(a => a.onclick = e => { e.preventDefault(); tab = a.dataset.go; render(); });
+  document.querySelectorAll('[data-edit-med]').forEach(b => b.onclick = () => editMed(b.dataset.editMed));
+  document.querySelectorAll('[data-edit-appt]').forEach(b => b.onclick = () => editAppt(b.dataset.editAppt));
+  document.querySelectorAll('[data-slot]').forEach(b => b.onclick = () => pickShift(...b.dataset.slot.split('|')));
+  document.querySelectorAll('[data-del-exp]').forEach(b => b.onclick = () => { if (confirm('¿Borrar este gasto?')) {
+    S.expenses = S.expenses.filter(e => e.id !== b.dataset.delExp); save(); render(); } });
+  const on = (id, fn) => { const el = $('#' + id); if (el) el.onclick = fn; };
+  on('wPrev', () => { weekOffset--; render(); }); on('wNext', () => { weekOffset++; render(); });
+  on('settle', () => { if (confirm('Se borrarán los movimientos y las cuentas volverán a cero. ¿Seguir?')) { S.expenses = []; save(); render(); } });
+  on('notifyBtn', askNotify); on('membersBtn', editMembers); on('exportBtn', exportData); on('importBtn', importData);
+  on('accountBtn', accountSheet);
+}
+
+/* ================= Avisos de medicación ================= */
+let swReg = null;
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').then(r => swReg = r).catch(() => {});
+function askNotify() {
+  if (!('Notification' in window)) return toast('Este navegador no permite avisos');
+  Notification.requestPermission().then(p => { toast(p === 'granted' ? 'Te avisaremos a la hora de cada toma' : 'Avisos desactivados'); render(); });
+}
+function checkDoses() {
+  if (!S.setup) return;
+  const t = dkey(), hm = nowHM(), given = S.doses[t] || {};
+  todaysDoses().forEach(d => {
+    const k = d.med.id + '|' + d.time, nk = t + '|' + k;
+    if (d.time <= hm && !given[k] && !S.notified[nk]) {
+      S.notified[nk] = 1; save();
+      if ('Notification' in window && Notification.permission === 'granted') {
+        const body = `${d.med.name} · ${d.med.dose || ''} (${d.time})`, opts = { body, icon: 'icon.svg', tag: nk };
+        swReg ? swReg.showNotification(`Toca la medicación de ${S.patient}`, opts) : new Notification(`Toca la medicación de ${S.patient}`, opts);
+      }
+    }
+  });
+  // limpiar avisos de otros días
+  Object.keys(S.notified).forEach(k => { if (!k.startsWith(t)) delete S.notified[k]; });
+}
+setInterval(() => { checkDoses(); if (tab === 'hoy' && !$('#sheetBg').classList.contains('open')) render(); }, 30000);
+
+/* ================= Cuenta y familia compartida ================= */
+const hasLocalData = () => !!(S.setup && (S.members.length || S.meds.length));
+function errMsg(e) {
+  const m = String(e?.message || e);
+  if (/código no válido/i.test(m)) return 'Ese código de familia no existe';
+  if (/expired|invalid/i.test(m)) return 'El código del email no es correcto o ha caducado';
+  if (/rate|too many/i.test(m)) return 'Demasiados intentos, espera un minuto';
+  if (/fetch|network/i.test(m)) return 'Sin conexión a internet';
+  return 'Algo ha fallado: ' + m;
+}
+function busy(btn, on) { btn.disabled = on; btn.style.opacity = on ? .6 : 1; }
+
+function accountSheet() {
+  if (sync.familyId) return connectedSheet();
+  if (sync.user) return familySheet();
+  openSheet(`<h3>Compartir con la familia</h3>
+    <p class="muted" style="margin-top:0">Entra con tu email y verás lo mismo que el resto de la familia, en tiempo real. Sin contraseñas: te mandamos un enlace para entrar.</p>
+    <label>Tu email</label><input id="em" type="email" inputmode="email" autocomplete="email" placeholder="tu@email.com">
+    <div id="codeBox" style="display:none"><p class="card" style="margin:14px 0 0">📩 Te hemos enviado un email. <b>Ábrelo en este mismo móvil y pulsa el enlace</b>: volverás aquí ya dentro.</p>
+      <label>¿El email trae un código de números? Escríbelo aquí</label>
+      <input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="123456"></div>
+    <div class="actions"><button class="btn ghost" id="cancel">Cancelar</button><button class="btn" id="go">Enviar código</button></div>`,
+  sh => {
+    let sent = false;
+    sh.querySelector('#cancel').onclick = closeSheet;
+    sh.querySelector('#go').onclick = async e => {
+      const btn = e.target, email = sh.querySelector('#em').value.trim();
+      if (!/^\S+@\S+\.\S+$/.test(email)) return toast('Escribe un email válido');
+      busy(btn, true);
+      try {
+        if (!sent) {
+          await sync.sendCode(email); sent = true;
+          sh.querySelector('#codeBox').style.display = ''; sh.querySelector('#otp').focus();
+          btn.textContent = 'Entrar con el código'; toast('Revisa tu correo');
+        } else {
+          const r = await sync.verifyCode(email, sh.querySelector('#otp').value.trim(), hasLocalData());
+          if (r === 'joined') { closeSheet(); afterJoin(); } else familySheet();
+        }
+      } catch (err) { toast(errMsg(err)); } finally { busy(btn, false); }
+    };
+  });
+}
+
+function familySheet() {
+  openSheet(`<h3>Tu familia</h3>
+    ${hasLocalData() ? `<button class="card row" id="create" style="width:100%;cursor:pointer;text-align:left">
+      <span class="grow"><b>Soy el primero</b><br><span class="muted">Crea la familia con lo que ya has apuntado en este móvil y te damos un código para invitar al resto.</span></span>›</button>` : ''}
+    <div class="card"><b>Me han pasado un código</b>
+      <div class="row" style="margin-top:10px"><input id="fc" class="grow" maxlength="6" placeholder="ABC123" style="text-transform:uppercase;letter-spacing:.15em"><button class="btn" id="join">Unirme</button></div></div>
+    ${hasLocalData() ? '' : `<button class="btn ghost block" id="create">Crear una familia nueva</button>`}
+    <button class="btn danger block" id="out" style="margin-top:14px">Cerrar sesión</button>`,
+  sh => {
+    sh.querySelector('#create').onclick = async e => {
+      if (!hasLocalData()) { closeSheet(); return toast('Primero rellena a quién cuidáis y quiénes sois, y luego vuelve aquí'); }
+      busy(e.currentTarget, true);
+      try { await sync.createFamily(); connectedSheet(); render(); } catch (err) { toast(errMsg(err)); } finally { busy(e.currentTarget, false); }
+    };
+    sh.querySelector('#join').onclick = async e => {
+      const code = sh.querySelector('#fc').value.trim().toUpperCase();
+      if (code.length !== 6) return toast('El código tiene 6 caracteres');
+      const keep = hasLocalData() && confirm('¿Añadir también a la familia lo que ya tienes apuntado en este móvil?\n\nAceptar: se suma.  Cancelar: se descarta y te quedas con lo de la familia.');
+      busy(e.target, true);
+      try { await sync.joinFamily(code, keep); closeSheet(); afterJoin(); } catch (err) { toast(errMsg(err)); } finally { busy(e.target, false); }
+    };
+    sh.querySelector('#out').onclick = async () => { await sync.signOut(); closeSheet(); render(); };
+  });
+}
+
+function connectedSheet() {
+  const link = location.href.split('#')[0];
+  openSheet(`<h3>Familia conectada ✓</h3>
+    <p class="muted" style="margin-top:0">Pasa este código a tus hermanos o a quien ayude. Se instalan la app, entran con su email y lo escriben.</p>
+    <div class="code">${esc(sync.code)}</div>
+    <div class="actions"><button class="btn" id="share">Enviar invitación</button></div>
+    <p class="muted">Sesión: ${esc(sync.user?.email || '')}</p>
+    <button class="btn ghost block" id="who">Cambiar quién soy en este móvil</button>
+    <button class="btn danger block" id="out" style="margin-top:10px">Cerrar sesión en este móvil</button>`,
+  sh => {
+    sh.querySelector('#share').onclick = async () => {
+      const text = `Te invito a Cuidamos para organizarnos con ${S.patient}. Abre ${link}, entra con tu email y pon el código ${sync.code}`;
+      if (navigator.share) navigator.share({ title: 'Cuidamos', text }).catch(() => {});
+      else { try { await navigator.clipboard.writeText(text); toast('Invitación copiada'); } catch { toast(text); } }
+    };
+    sh.querySelector('#who').onclick = whoAmI;
+    sh.querySelector('#out').onclick = async () => {
+      if (!confirm('Este móvil dejará de recibir los cambios de la familia. Lo apuntado se queda aquí como copia. ¿Seguir?')) return;
+      await sync.signOut(); closeSheet(); render();
+    };
+  });
+}
+
+function afterJoin() { render(); whoAmI(); }
+function whoAmI() {
+  openSheet(`<h3>¿Quién eres tú?</h3><p class="muted" style="margin-top:0">Así sabremos quién da cada toma y quién paga cada gasto.</p>
+    ${S.members.map(m => `<button class="card row" style="width:100%;cursor:pointer;text-align:left" data-me="${m.id}">${avatar(m.id)}<span class="grow">${esc(m.name)}</span>${m.id === S.me ? '✓' : ''}</button>`).join('')}
+    <div class="row"><input id="newMe" class="grow" placeholder="No estoy: mi nombre"><button class="btn ghost" id="addMe">Añadirme</button></div>`,
+  sh => {
+    sh.querySelectorAll('[data-me]').forEach(b => b.onclick = () => { S.me = b.dataset.me; saveLocal(); closeSheet(); render(); });
+    sh.querySelector('#addMe').onclick = () => {
+      const v = sh.querySelector('#newMe').value.trim(); if (!v) return;
+      const used = S.members.map(m => m.color), id = uid();
+      S.members.push({ id, name: v, color: COLORS.find(c => !used.includes(c)) || COLORS[S.members.length % COLORS.length] });
+      S.me = id; save(); closeSheet(); render();
+    };
+  });
+}
+
+render(); checkDoses();
+if (window.CUIDAMOS_CONFIG) window.CUIDAMOS_CONFIG.uploadLocalOnLogin = () => hasLocalData();
+sync.start().then(() => {
+  render();
+  if (sync.familyId && location.hash.includes('access_token')) { history.replaceState(null, '', location.pathname); afterJoin(); }
+  else if (sync.user && !sync.familyId) { history.replaceState(null, '', location.pathname); familySheet(); }
+}).catch(e => console.warn(e));
+</script>
+</body>
+</html>
