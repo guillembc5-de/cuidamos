@@ -270,6 +270,18 @@
         if (error) console.warn(error);
         await api.signOut();
       },
+      // Borra la cuenta (email incluido) en el servidor. Lo de la familia sigue para los demás.
+      async deleteAccount() {
+        const c = await client();
+        // Subir antes lo pendiente: que los demás no pierdan lo último que apuntó
+        if (st.familyId) await flush();
+        const { error } = await c.rpc('delete_my_account');
+        if (error) throw error;
+        try { await api.signOut(); } catch (e) {
+          // La sesión ya no existe en el servidor: limpiar igualmente este móvil
+          st = { familyId: null, code: null, server: {}, pending: {}, base: {} }; persist(); user = null; setStatus('sin sesión');
+        }
+      },
       async signOut() {
         const c = await client();
         if (channel) c.removeChannel(channel);

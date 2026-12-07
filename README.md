@@ -16,7 +16,7 @@ App web instalable (PWA) para que una familia coordine el cuidado de una persona
 - **Primeros pasos**: tres pasos guiados (medicina → toma → invitar) y un ejemplo que se pone y se quita con un botón.
 - **Instrucciones para quien cuida** (compartidas) y **modo cuidadora**: una pantalla grande y sencilla con sólo lo de hoy, sin gastos ni ajustes.
 - **Hoja para la nevera**: la medicación de la semana en una tabla para imprimir y marcar a mano.
-- **Tus datos**: dónde se guardan (UE), quién los ve, descargar copia, borrar el móvil o borrar todo lo de la familia en el servidor.
+- **Tus datos**: dónde se guardan (UE), quién los ve, descargar copia, borrar el móvil, borrar todo lo de la familia en el servidor o borrar tu cuenta (email incluido; si eres el último de la familia, se borra todo). La función del servidor está en `supabase/002-borrar-cuenta.sql`, ya ejecutada.
 - **Plan y precio**: gratis para siempre lo básico; plan Familia 3,99 €/mes o 29 €/año. Por ahora sólo informa: todo es gratis mientras está en pruebas.
 
 Sin `config.js` relleno, la app funciona igual pero sólo en ese móvil.
@@ -41,5 +41,4 @@ Sin `config.js` relleno, la app funciona igual pero sólo en ese móvil.
 1. **SMTP propio** para los emails de acceso (ver arriba).
 2. **Avisos push** con la app cerrada (Web Push desde una Edge Function de Supabase).
 3. **Cobrar** con Stripe Checkout (3,99 €/mes o 29 €/año por familia) y bloquear gastos, turnos y más de 3 familiares para quien no pague. La pantalla de precios ya existe.
-4. **Borrar la cuenta**: «Tus datos» borra todo el contenido, pero el email sigue registrado en Supabase Auth. Falta una función en el servidor para borrar también el usuario.
-5. **Validar**: 10 familias reales usándola 2 semanas antes de invertir más.
+4. **Validar**: 10 familias reales usándola 2 semanas antes de invertir más.

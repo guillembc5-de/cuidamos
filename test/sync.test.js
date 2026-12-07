@@ -5,7 +5,7 @@ const SRC = fs.readFileSync(path.join(__dirname, '..', 'sync.js'), 'utf8');
 
 /* ---------- Supabase falso ---------- */
 function fakeServer() {
-  const families = [], famUsers = [], items = new Map(), subs = [];
+  const families = [], famUsers = [], items = new Map(), subs = [], deletedUsers = new Set();
   let clock = 0, online = true;
   const ts = () => new Date(Date.UTC(2026, 0, 1, 0, 0, clock++)).toISOString();
   const isMember = (uid, f) => famUsers.some(x => x.user_id === uid && x.family_id === f);
@@ -64,6 +64,15 @@ function fakeServer() {
         if (name === 'create_family') { const f = { id: 'fam' + families.length, code: 'ABC12' + families.length }; families.push(f); famUsers.push({ family_id: f.id, user_id: uid }); return { data: f, error: null }; }
         if (name === 'join_family') { const f = families.find(x => x.code === args.p_code); if (!f) return { data: null, error: new Error('Código no válido') };
           famUsers.push({ family_id: f.id, user_id: uid }); return { data: f, error: null }; }
+        if (name === 'delete_my_account') {
+          if (!session) return { data: null, error: new Error('Hay que iniciar sesión') };
+          for (let i = famUsers.length - 1; i >= 0; i--) if (famUsers[i].user_id === uid) famUsers.splice(i, 1);
+          for (let i = families.length - 1; i >= 0; i--) if (!famUsers.some(u => u.family_id === families[i].id)) {
+            for (const k of [...items.keys()]) if (items.get(k).family_id === families[i].id) items.delete(k);
+            families.splice(i, 1);
+          }
+          deletedUsers.add(uid); session = null; return { data: null, error: null };
+        }
         if (name === 'leave_family') { const i = famUsers.findIndex(x => x.family_id === args.f && x.user_id === uid); if (i >= 0) famUsers.splice(i, 1); return { data: null, error: null }; }
       },
       channel() {
@@ -74,7 +83,7 @@ function fakeServer() {
       removeChannel(ch) { const i = subs.indexOf(ch.sub); if (i >= 0) subs.splice(i, 1); },
     };
   }
-  return { client, items, setOnline: v => { online = v; } };
+  return { client, items, families, deletedUsers, setOnline: v => { online = v; } };
 }
 
 /* ---------- Un "móvil": su propio localStorage y su propio estado ---------- */
@@ -200,6 +209,21 @@ const tick = () => new Promise(r => setTimeout(r, 20));
   assert.strictEqual(laura.sync.familyId, null);
   assert.strictEqual(laura2.S.meds.length, 0); assert.strictEqual(laura2.S.patient, '');
   console.log('✓ «borrar todo» vacía la familia en el servidor y en los demás móviles');
+
+  // 12) Borrar la cuenta: sale de la familia sin quitar nada a los demás; el último en irse se lleva todo
+  const srv2 = fakeServer();
+  const ana = phone(srv2, 'ana@x', Object.assign(blank(), { patient: 'Abuelo', setup: true, members: [{ id: 'a', name: 'Ana', color: '#000' }], me: 'a' }));
+  await ana.sync.verifyCode('ana@x', '123456', true); await ana.sync.createFamily(); await tick();
+  const bea = phone(srv2, 'bea@x', blank());
+  await bea.sync.verifyCode('bea@x', '123456', false); await bea.sync.joinFamily(ana.sync.code, false); await tick();
+  bea.S.log.unshift({ id: 'lb', ts: 9, by: 'a', text: 'lo último de Bea' }); bea.save();
+  await bea.sync.deleteAccount(); await tick();
+  assert.ok(srv2.deletedUsers.has('u-bea@x')); assert.strictEqual(bea.sync.familyId, null); assert.strictEqual(bea.sync.user, null);
+  assert.strictEqual(srv2.families.length, 1, 'la familia sigue para Ana');
+  assert.strictEqual(ana.S.log[0]?.text, 'lo último de Bea', 'lo pendiente se subió antes de irse');
+  await ana.sync.deleteAccount(); await tick();
+  assert.strictEqual(srv2.families.length, 0); assert.strictEqual(srv2.items.size, 0);
+  console.log('✓ borrar la cuenta: los demás conservan todo; si no queda nadie, se borra la familia entera');
 
   console.log('\nTodo OK');
   process.exit(0);

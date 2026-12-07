@@ -717,7 +717,8 @@ function privacySheet() {
     <div class="card"><b>🗑️ Llévatelos o bórralos cuando quieras</b>
       <button class="btn ghost block" id="pExport" style="margin-top:10px">Descargar una copia de todo</button>
       <button class="btn ghost block" id="pLocal" style="margin-top:8px">Borrar los datos de este móvil</button>
-      ${sync.familyId ? '<button class="btn danger block" id="pAll" style="margin-top:8px">Borrar todo de la familia, para todos</button>' : ''}</div>
+      ${sync.familyId ? '<button class="btn danger block" id="pAll" style="margin-top:8px">Borrar todo de la familia, para todos</button>' : ''}
+      ${sync.user ? `<button class="btn danger block" id="pAcc" style="margin-top:8px">Borrar mi cuenta (${esc(sync.user.email)})</button>` : ''}</div>
     <div class="actions"><button class="btn" id="ok">Cerrar</button></div>`,
   sh => {
     sh.querySelector('#ok').onclick = closeSheet;
@@ -735,6 +736,14 @@ function privacySheet() {
       busy(all, true);
       try { await sync.wipeFamily(); wipeLocal(); closeSheet(); render(); toast('Todo borrado'); }
       catch (err) { toast(errMsg(err)); } finally { busy(all, false); }
+    };
+    const acc = sh.querySelector('#pAcc');
+    if (acc) acc.onclick = async () => {
+      const typed = prompt('Se borrará tu cuenta y tu email, y saldrás de la familia. Lo que habéis apuntado sigue para los demás; si eres el último de la familia, se borra todo. También se vacía este móvil. No se puede deshacer.\n\nPara confirmarlo, escribe BORRAR');
+      if ((typed || '').trim().toUpperCase() !== 'BORRAR') return toast('No se ha borrado nada');
+      busy(acc, true);
+      try { await sync.deleteAccount(); wipeLocal(); closeSheet(); render(); toast('Cuenta borrada'); }
+      catch (err) { toast(errMsg(err)); } finally { busy(acc, false); }
     };
   });
 }
