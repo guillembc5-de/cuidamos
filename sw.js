@@ -1,5 +1,5 @@
 // Service worker: deja la app disponible sin conexión.
-const CACHE = 'cuidamos-v4';
+const CACHE = 'cuidamos-v5';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon.svg', './sync.js', './config.js'];
 
 self.addEventListener('install', e => {
@@ -27,4 +27,12 @@ self.addEventListener('notificationclick', e => {
   e.notification.close();
   e.waitUntil(self.clients.matchAll({ type: 'window' }).then(list =>
     list.length ? list[0].focus() : self.clients.openWindow('./')));
+});
+
+// Avisos que manda el servidor (Edge Function «avisos») aunque la app esté cerrada.
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data && e.data.text() }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Cuidamos', {
+    body: d.body || '', tag: d.tag, icon: 'icon.svg', badge: 'icon.svg', renotify: true, data: { url: d.url || './' } }));
 });

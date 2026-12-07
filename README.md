@@ -17,6 +17,7 @@ App web instalable (PWA) para que una familia coordine el cuidado de una persona
 - **Instrucciones para quien cuida** (compartidas) y **modo cuidadora**: una pantalla grande y sencilla con sólo lo de hoy, sin gastos ni ajustes.
 - **Hoja para la nevera**: la medicación de la semana en una tabla para imprimir y marcar a mano.
 - **Tus datos**: dónde se guardan (UE), quién los ve, descargar copia, borrar el móvil, borrar todo lo de la familia en el servidor o borrar tu cuenta (email incluido; si eres el último de la familia, se borra todo). La función del servidor está en `supabase/002-borrar-cuenta.sql`, ya ejecutada.
+- **Avisos con la app cerrada** (Web Push): al activar los avisos con la familia conectada, el móvil se suscribe. Cada minuto `pg_cron` llama a la Edge Function `avisos` (`supabase/functions/avisos/index.ts`), que mira qué tomas tocan y no están marcadas y avisa a toda la familia una sola vez. Las claves VAPID las crea la función y se guardan en una tabla que nadie más puede leer. SQL en `supabase/003-avisos-push.sql`, ya ejecutado; la función está desplegada sin «Verify JWT». En iPhone sólo funciona con la app añadida a la pantalla de inicio (iOS 16.4 o posterior).
 - **Plan y precio**: gratis para siempre lo básico; plan Familia 3,99 €/mes o 29 €/año. Por ahora sólo informa: todo es gratis mientras está en pruebas.
 
 Sin `config.js` relleno, la app funciona igual pero sólo en ese móvil.
@@ -30,6 +31,8 @@ Sin `config.js` relleno, la app funciona igual pero sólo en ese móvil.
 | `supabase/schema.sql` | Tablas y reglas de seguridad |
 | `sw.js`, `manifest.webmanifest`, `icon.svg` | Para instalarla en el móvil y usarla sin conexión |
 | `test/sync.test.js` | Prueba con dos móviles simulados: `node test/sync.test.js` |
+| `test/avisos.test.js` | Prueba de qué tomas avisan y cuándo: `node test/avisos.test.js` |
+| `supabase/functions/avisos/` | Edge Function que manda los avisos push |
 
 ## Supabase (ya configurado)
 - Tablas y reglas: `supabase/schema.sql`, ejecutado en el proyecto.
@@ -39,6 +42,5 @@ Sin `config.js` relleno, la app funciona igual pero sólo en ese móvil.
 
 ## Lo que falta para cobrar
 1. **SMTP propio** para los emails de acceso (ver arriba).
-2. **Avisos push** con la app cerrada (Web Push desde una Edge Function de Supabase).
-3. **Cobrar** con Stripe Checkout (3,99 €/mes o 29 €/año por familia) y bloquear gastos, turnos y más de 3 familiares para quien no pague. La pantalla de precios ya existe.
-4. **Validar**: 10 familias reales usándola 2 semanas antes de invertir más.
+2. **Cobrar** con Stripe Checkout (3,99 €/mes o 29 €/año por familia) y bloquear gastos, turnos y más de 3 familiares para quien no pague. La pantalla de precios ya existe.
+3. **Validar**: 10 familias reales usándola 2 semanas antes de invertir más.

@@ -193,7 +193,7 @@ function save() { saveLocal(); sync.onLocalSave(); }
 let needsRender = false;
 // Si sync.js no carga, la app sigue funcionando sólo en este móvil
 const NO_SYNC = { enabled: false, status: 'off', user: null, code: null, familyId: null, pendingCount: 0,
-  start: async () => {}, onLocalSave() {}, flush: async () => {}, signOut: async () => {}, wipeFamily: async () => {} };
+  start: async () => {}, onLocalSave() {}, flush: async () => {}, signOut: async () => {}, wipeFamily: async () => {}, savePush: async () => {}, removePush: async () => {} };
 const sync = !window.CuidamosSync ? NO_SYNC : CuidamosSync.createSync({
   config: window.CUIDAMOS_CONFIG,
   getState: () => S,
@@ -259,7 +259,7 @@ function render() {
         `<button data-tab="${k}" class="${k === tab ? 'on' : ''}">${svg(ICON[k])}${labels[k]}</button>`).join('')}</div></nav>
     </div>`;
   root.querySelectorAll('nav button').forEach(b => b.onclick = () => { tab = b.dataset.tab; render(); scrollTo(0, 0); });
-  $('#meSel').onchange = e => { S.me = e.target.value; save(); render(); };
+  $('#meSel').onchange = e => { S.me = e.target.value; save(); render(); enablePush(); };
   const fab = $('#fab');
   if (fab) fab.onclick = { hoy: addLog, med: () => editMed(), citas: () => editAppt(), gastos: addExpense }[tab];
   bindView();
@@ -353,7 +353,7 @@ function viewHoy() {
     <div class="card">
       <div class="row" style="flex-wrap:wrap;gap:8px">
         ${sync.enabled ? `<button class="btn" id="accountBtn">${sync.familyId ? 'Familia conectada ✓' : 'Compartir con la familia'}</button>` : ''}
-        <button class="btn ghost" id="notifyBtn">${'Notification' in window && Notification.permission === 'granted' ? 'Avisos activados ✓' : 'Activar avisos de medicación'}</button>
+        <button class="btn ghost" id="notifyBtn">${'Notification' in window && Notification.permission === 'granted' ? (S.pushOn && sync.familyId ? 'Avisos activados ✓ (también con la app cerrada)' : 'Avisos activados ✓') : 'Activar avisos de medicación'}</button>
         <button class="btn ghost" id="membersBtn">Familia</button>
         <button class="btn ghost" id="carerBtn">Modo cuidadora</button>
         <button class="btn ghost" id="printBtn">Hoja para la nevera</button>
@@ -801,9 +801,42 @@ function bindView() {
 let swReg = null;
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').then(r => swReg = r).catch(() => {});
 function askNotify() {
-  if (!('Notification' in window)) return toast('Este navegador no permite avisos');
-  Notification.requestPermission().then(p => { toast(p === 'granted' ? 'Te avisaremos a la hora de cada toma' : 'Avisos desactivados'); render(); });
+  if (!('Notification' in window)) return toast(/iPhone|iPad/.test(navigator.userAgent)
+    ? 'En iPhone, primero añade Cuidamos a la pantalla de inicio (Compartir › Añadir a inicio)' : 'Este navegador no permite avisos');
+  Notification.requestPermission().then(async p => {
+    if (p !== 'granted') { toast('Avisos desactivados'); return render(); }
+    const push = await enablePush();
+    toast(push ? 'Te avisaremos de cada toma, aunque la app esté cerrada' : 'Te avisaremos de cada toma mientras la app esté abierta');
+    render();
+  });
 }
+
+/* Avisos push: el servidor avisa aunque la app esté cerrada (necesita familia conectada) */
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && location.protocol === 'https:';
+function b64urlToBytes(s) { const b = atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(b, c => c.charCodeAt(0)); }
+async function enablePush() {
+  if (!sync.familyId || !pushSupported() || !('Notification' in window) || Notification.permission !== 'granted') return false;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      const r = await fetch(window.CUIDAMOS_CONFIG.url + '/functions/v1/avisos');
+      const { publicKey } = await r.json();
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64urlToBytes(publicKey) });
+    }
+    await sync.savePush(sub, S.me);
+    if (!S.pushOn) { S.pushOn = true; saveLocal(); }
+    return true;
+  } catch (e) { console.warn('Cuidamos: avisos push no disponibles', e); return false; }
+}
+async function disablePush() {
+  S.pushOn = false; saveLocal();
+  if (!pushSupported()) return;
+  const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+  if (sub) { await sync.removePush(sub.endpoint).catch(() => {}); await sub.unsubscribe().catch(() => {}); }
+}
+if (window.CUIDAMOS_CONFIG) window.CUIDAMOS_CONFIG.beforeSignOut = disablePush;
 function checkDoses() {
   if (!S.setup) return;
   const t = dkey(), hm = nowHM(), given = S.doses[t] || {};
@@ -811,7 +844,8 @@ function checkDoses() {
     const k = d.med.id + '|' + d.time, nk = t + '|' + k;
     if (d.time <= hm && !given[k] && !S.notified[nk]) {
       S.notified[nk] = 1; save();
-      if ('Notification' in window && Notification.permission === 'granted') {
+      // Con avisos push activos el servidor ya avisa: no duplicar
+      if ('Notification' in window && Notification.permission === 'granted' && !(S.pushOn && sync.familyId)) {
         const body = `${d.med.name} · ${d.med.dose || ''} (${d.time})`, opts = { body, icon: 'icon.svg', tag: nk };
         swReg ? swReg.showNotification(`Toca la medicación de ${S.patient}`, opts) : new Notification(`Toca la medicación de ${S.patient}`, opts);
       }
@@ -891,6 +925,7 @@ function familySheet() {
 }
 
 function connectedSheet() {
+  enablePush();
   const link = location.href.split('#')[0];
   openSheet(`<h3>Familia conectada ✓</h3>
     <p class="muted" style="margin-top:0">Pasa este código a tus hermanos o a quien ayude. Se instalan la app, entran con su email y lo escriben.</p>
@@ -914,13 +949,13 @@ function connectedSheet() {
   });
 }
 
-function afterJoin() { render(); whoAmI(); }
+function afterJoin() { render(); whoAmI(); enablePush(); }
 function whoAmI() {
   openSheet(`<h3>¿Quién eres tú?</h3><p class="muted" style="margin-top:0">Así sabremos quién da cada toma y quién paga cada gasto.</p>
     ${S.members.map(m => `<button class="card row" style="width:100%;cursor:pointer;text-align:left" data-me="${m.id}">${avatar(m.id)}<span class="grow">${esc(m.name)}</span>${m.id === S.me ? '✓' : ''}</button>`).join('')}
     <div class="row"><input id="newMe" class="grow" placeholder="No estoy: mi nombre"><button class="btn ghost" id="addMe">Añadirme</button></div>`,
   sh => {
-    sh.querySelectorAll('[data-me]').forEach(b => b.onclick = () => { S.me = b.dataset.me; saveLocal(); closeSheet(); render(); });
+    sh.querySelectorAll('[data-me]').forEach(b => b.onclick = () => { S.me = b.dataset.me; saveLocal(); closeSheet(); render(); enablePush(); });
     sh.querySelector('#addMe').onclick = () => {
       const v = sh.querySelector('#newMe').value.trim(); if (!v) return;
       const used = S.members.map(m => m.color), id = uid();
@@ -934,6 +969,7 @@ render(); checkDoses();
 if (window.CUIDAMOS_CONFIG) window.CUIDAMOS_CONFIG.uploadLocalOnLogin = () => hasLocalData();
 sync.start().then(() => {
   render();
+  enablePush().then(ok => { if (!ok && S.pushOn) { S.pushOn = false; saveLocal(); } });
   if (sync.familyId && location.hash.includes('access_token')) { history.replaceState(null, '', location.pathname); afterJoin(); }
   else if (sync.user && !sync.familyId) { history.replaceState(null, '', location.pathname); familySheet(); }
 }).catch(e => console.warn(e));

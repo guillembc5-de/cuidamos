@@ -282,8 +282,22 @@
           st = { familyId: null, code: null, server: {}, pending: {}, base: {} }; persist(); user = null; setStatus('sin sesión');
         }
       },
+      // Avisos push: guardar o quitar la suscripción de este móvil
+      async savePush(sub, memberId) {
+        if (!st.familyId) return;
+        const c = await client(), j = sub.toJSON();
+        const tz = (typeof Intl !== 'undefined' && Intl.DateTimeFormat().resolvedOptions().timeZone) || 'Europe/Madrid';
+        const { error } = await c.from('push_subs').upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth,
+          family_id: st.familyId, member_id: memberId || null, tz });
+        if (error) throw error;
+      },
+      async removePush(endpoint) {
+        const c = await client();
+        await c.from('push_subs').delete().eq('endpoint', endpoint);
+      },
       async signOut() {
         const c = await client();
+        if (config.beforeSignOut) { try { await config.beforeSignOut(); } catch (e) { console.warn(e); } }
         if (channel) c.removeChannel(channel);
         channel = null;
         await c.auth.signOut();
