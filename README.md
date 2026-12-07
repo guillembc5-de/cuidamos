@@ -12,6 +12,13 @@ App web instalable (PWA) para que una familia coordine el cuidado de una persona
 - **Gastos**: quién pagó qué, cuánto le toca a cada uno y quién debe pagar a quién.
 - **Familia compartida** (con Supabase): cada uno entra con su email (enlace, sin contraseña), se une con un código de 6 letras y todos ven los cambios al momento. Funciona sin conexión y sube lo pendiente al volver.
 
+- **Resumen por WhatsApp**: un botón manda al grupo familiar las tomas del día, el turno, la próxima cita y las notas. La invitación a la familia también sale por WhatsApp.
+- **Primeros pasos**: tres pasos guiados (medicina → toma → invitar) y un ejemplo que se pone y se quita con un botón.
+- **Instrucciones para quien cuida** (compartidas) y **modo cuidadora**: una pantalla grande y sencilla con sólo lo de hoy, sin gastos ni ajustes.
+- **Hoja para la nevera**: la medicación de la semana en una tabla para imprimir y marcar a mano.
+- **Tus datos**: dónde se guardan (UE), quién los ve, descargar copia, borrar el móvil o borrar todo lo de la familia en el servidor.
+- **Plan y precio**: gratis para siempre lo básico; plan Familia 3,99 €/mes o 29 €/año. Por ahora sólo informa: todo es gratis mientras está en pruebas.
+
 Sin `config.js` relleno, la app funciona igual pero sólo en ese móvil.
 
 ## Archivos
@@ -33,5 +40,6 @@ Sin `config.js` relleno, la app funciona igual pero sólo en ese móvil.
 ## Lo que falta para cobrar
 1. **SMTP propio** para los emails de acceso (ver arriba).
 2. **Avisos push** con la app cerrada (Web Push desde una Edge Function de Supabase).
-3. **Cobrar** con Stripe Checkout: 3,99 €/mes por familia, 14 días gratis.
-4. **Validar**: 10 familias reales usándola 2 semanas antes de invertir más.
+3. **Cobrar** con Stripe Checkout (3,99 €/mes o 29 €/año por familia) y bloquear gastos, turnos y más de 3 familiares para quien no pague. La pantalla de precios ya existe.
+4. **Borrar la cuenta**: «Tus datos» borra todo el contenido, pero el email sigue registrado en Supabase Auth. Falta una función en el servidor para borrar también el usuario.
+5. **Validar**: 10 familias reales usándola 2 semanas antes de invertir más.

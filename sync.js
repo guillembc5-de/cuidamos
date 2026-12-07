@@ -16,6 +16,8 @@
     const out = {};
     const put = (kind, id, data) => { out[kind + ':' + id] = { kind, id, data }; };
     if (S.patient) put('settings', 'main', { patient: S.patient });
+    // Instrucciones para quien cuida: registro aparte, así una versión vieja de la app no las pisa
+    if (S.instructions) put('settings', 'instructions', { text: S.instructions });
     for (const [kind, key] of Object.entries(LIST_KINDS)) {
       for (const o of S[key] || []) { const { id, ...data } = o; put(kind, id, data); }
     }
@@ -30,13 +32,14 @@
 
   // items: { key: { kind, id, data, created_at? } } → parte compartida del estado
   function fromItems(items) {
-    const S = { patient: '', members: [], meds: [], appts: [], expenses: [], log: [], doses: {}, shifts: {} };
+    const S = { patient: '', instructions: '', members: [], meds: [], appts: [], expenses: [], log: [], doses: {}, shifts: {} };
     const order = (a, b) => (a._c || '').localeCompare(b._c || '') || a.id.localeCompare(b.id);
     const lists = { members: [], meds: [], appts: [], expenses: [], log: [] };
     for (const it of Object.values(items)) {
       const { kind, id, data } = it;
       if (!data) continue;
       if (kind === 'settings' && id === 'main') S.patient = data.patient || '';
+      else if (kind === 'settings' && id === 'instructions') S.instructions = data.text || '';
       else if (LIST_KINDS[kind]) lists[LIST_KINDS[kind]].push({ id, ...data, _c: it.created_at || '￿' });
       else if (kind === 'dose') {
         const [date, medId, time] = id.split('|');
@@ -251,6 +254,21 @@
         const { data, error } = await c.rpc('join_family', { p_code: code });
         if (error) throw error;
         await attach(data, keepLocal);
+      },
+      // Borra de verdad todo lo de la familia en el servidor (queda vacío para todos) y sale
+      async wipeFamily() {
+        if (!st.familyId) return;
+        for (const [k, it] of Object.entries(merge(st.server, st.pending))) st.pending[k] = { kind: it.kind, id: it.id, deleted: true };
+        persist();
+        for (let i = 0; i < 5 && Object.keys(st.pending).length; i++) {
+          await flush();
+          if (Object.keys(st.pending).length) await new Promise(r => setTimeout(r, 400));
+        }
+        if (Object.keys(st.pending).length) throw new Error('No se pudo borrar todo: revisa la conexión y vuelve a intentarlo');
+        const c = await client();
+        const { error } = await c.rpc('leave_family', { f: st.familyId });
+        if (error) console.warn(error);
+        await api.signOut();
       },
       async signOut() {
         const c = await client();

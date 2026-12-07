@@ -131,12 +131,41 @@
     background: var(--card); border: 1px dashed var(--brand); border-radius: var(--r); color: var(--brand); }
   .log-item { padding: 10px 0; border-top: 1px solid var(--line); }
   .log-item:first-child { border-top: 0; padding-top: 0; }
+  .btn.wa { background: #1F8F4E; }
+  .steps { list-style: none; margin: 0; padding: 0; }
+  .steps li { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }
+  .steps li:first-child { border-top: 0; }
+  .steps .n { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; flex: none;
+    border: 2px solid var(--line); font-size: 13px; font-weight: 700; color: var(--muted); }
+  .steps li.ok .n { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .steps li.ok .t { text-decoration: line-through; color: var(--muted); }
+  .note { background: #FFF6DC; border-color: #EBD9A6; white-space: pre-wrap; }
+  .plan { border: 2px solid var(--line); }
+  .plan.pro { border-color: var(--brand); }
+  .plan ul { margin: 8px 0 0; padding-left: 20px; } .plan li { margin: 3px 0; }
+  .price { font-size: 26px; font-weight: 800; }
+  .carer { font-size: 18px; }
+  .carer .time { font-size: 20px; width: 62px; }
+  .carer .check { width: 54px; height: 54px; }
+  #print { display: none; }
+  @media print {
+    @page { size: A4 landscape; margin: 12mm; }
+    body { background: #fff; }
+    #root, .sheet-bg, .toast { display: none !important; }
+    #print { display: block; color: #000; font-size: 12pt; }
+    #print h1 { font-size: 20pt; margin: 0 0 4px; }
+    #print table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    #print th, #print td { border: 1px solid #000; padding: 6px; text-align: left; vertical-align: top; }
+    #print td.box { width: 9%; height: 34px; }
+    #print .ins { border: 1px solid #000; padding: 8px; margin-top: 10px; white-space: pre-wrap; }
+  }
 </style>
 </head>
 <body>
 <div id="root"></div>
 <div class="sheet-bg" id="sheetBg"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
+<div id="print"></div>
 
 <script src="config.js"></script>
 <script src="sync.js"></script>
@@ -151,8 +180,9 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const eur = n => n.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
 
 function blank() {
-  return { setup: false, patient: '', members: [], me: null, meds: [], doses: {}, shifts: {},
-           appts: [], expenses: [], log: [], notified: {} };
+  // instructions se comparte con la familia; mode y guideDone son sólo de este móvil
+  return { setup: false, patient: '', instructions: '', members: [], me: null, meds: [], doses: {}, shifts: {},
+           appts: [], expenses: [], log: [], notified: {}, mode: 'family', guideDone: false };
 }
 let S = load();
 function load() { try { return Object.assign(blank(), JSON.parse(localStorage.getItem(KEY))); } catch { return blank(); } }
@@ -163,13 +193,14 @@ function save() { saveLocal(); sync.onLocalSave(); }
 let needsRender = false;
 // Si sync.js no carga, la app sigue funcionando sólo en este móvil
 const NO_SYNC = { enabled: false, status: 'off', user: null, code: null, familyId: null, pendingCount: 0,
-  start: async () => {}, onLocalSave() {}, flush: async () => {}, signOut: async () => {} };
+  start: async () => {}, onLocalSave() {}, flush: async () => {}, signOut: async () => {}, wipeFamily: async () => {} };
 const sync = !window.CuidamosSync ? NO_SYNC : CuidamosSync.createSync({
   config: window.CUIDAMOS_CONFIG,
   getState: () => S,
   setShared(shared) {
     Object.assign(S, shared);
     if (S.patient && S.members.length) S.setup = true;
+    else if (!S.patient && !S.members.length) S.setup = false; // la familia se ha borrado
     if (!member(S.me)) S.me = S.members[0]?.id || null;
     saveLocal();
     if ($('#sheetBg').classList.contains('open')) needsRender = true; else render();
@@ -211,6 +242,7 @@ const CHECK = svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>');
 function render() {
   const root = $('#root');
   if (!S.setup) { root.innerHTML = welcome(); bindWelcome(); return; }
+  if (S.mode === 'carer') { root.innerHTML = viewCarer(); bindView(); return; }
   const views = { hoy: viewHoy, med: viewMed, turnos: viewTurnos, citas: viewCitas, gastos: viewGastos };
   const labels = { hoy: 'Hoy', med: 'Medicación', turnos: 'Turnos', citas: 'Citas', gastos: 'Gastos' };
   root.innerHTML = `
@@ -249,6 +281,7 @@ function welcome() {
     ${sync.user && !sync.familyId ? `<p class="card" style="margin-top:12px">✓ Has entrado como <b>${esc(sync.user.email)}</b>. Rellena esto y pulsa <b>Empezar</b>: crearemos tu familia y te daremos el código para invitar al resto.</p>` : ''}
     ${sync.enabled && !sync.user ? `<button class="btn ghost block" id="joinExisting" style="margin-top:12px">Mi familia ya usa Cuidamos: entrar</button>` : ''}
     <p class="muted" style="margin-top:14px">También puedes <a href="#" id="importLink">importar una copia</a> que te haya pasado otro familiar.</p>
+    <p class="muted">Gratis para empezar · Tus datos sólo los ve tu familia y se guardan en la UE. <a href="#" id="privLink">Más detalles</a></p>
   </div>`;
 }
 function bindWelcome() {
@@ -272,6 +305,7 @@ function bindWelcome() {
     } else askNotify();
   };
   $('#importLink').onclick = e => { e.preventDefault(); importData(); };
+  $('#privLink').onclick = e => { e.preventDefault(); privacySheet(); };
   const je = $('#joinExisting'); if (je) je.onclick = () => accountSheet();
   chips();
 }
@@ -296,15 +330,16 @@ function viewHoy() {
       <div class="stat"><b>${next ? new Date(next.date + 'T00:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }) : '—'}</b><span>próxima cita</span></div>
     </div>
 
+    <button class="btn wa block" id="waDay" style="margin-top:10px">Enviar resumen del día por WhatsApp</button>
+
+    ${guideCard()}
+
     <h2>Medicación de hoy</h2>
-    <div class="card">${doses.length ? doses.map(d => {
-      const k = d.med.id + '|' + d.time, g = given[k], late = !g && d.time < hm;
-      return `<div class="dose ${late ? 'late' : ''}">
-        <span class="time">${d.time}</span>
-        <div class="grow"><div><b>${esc(d.med.name)}</b> <span class="muted">${esc(d.med.dose)}</span></div>
-          <div class="muted">${g ? `${avatar(g.by, 1)} Se la dio ${esc(name(g.by))} a las ${g.at}` : late ? '<span class="pill alert">Pendiente</span>' : 'Aún no toca'}</div></div>
-        <button class="check ${g ? 'done' : ''}" data-dose="${k}" aria-label="Marcar como dada">${g ? CHECK : ''}</button>
-      </div>`; }).join('') : `<div class="empty">Sin medicación todavía.<br><a href="#" data-go="med">Añade la primera</a></div>`}</div>
+    <div class="card">${doseList()}</div>
+
+    <h2>Instrucciones para quien cuida</h2>
+    ${S.instructions ? `<div class="card note row" style="align-items:flex-start"><div class="grow">${esc(S.instructions)}</div><button class="icon-btn" id="insEdit" aria-label="Editar">✎</button></div>`
+      : `<div class="card empty">Lo que todos deben saber: alergias, qué le calma, a quién llamar… Así nadie da instrucciones distintas.<br><a href="#" id="insEdit">Escribir instrucciones</a></div>`}
 
     ${next ? `<h2>Próxima cita</h2>${apptCard(next)}` : ''}
 
@@ -320,14 +355,144 @@ function viewHoy() {
         ${sync.enabled ? `<button class="btn" id="accountBtn">${sync.familyId ? 'Familia conectada ✓' : 'Compartir con la familia'}</button>` : ''}
         <button class="btn ghost" id="notifyBtn">${'Notification' in window && Notification.permission === 'granted' ? 'Avisos activados ✓' : 'Activar avisos de medicación'}</button>
         <button class="btn ghost" id="membersBtn">Familia</button>
+        <button class="btn ghost" id="carerBtn">Modo cuidadora</button>
+        <button class="btn ghost" id="printBtn">Hoja para la nevera</button>
+        <button class="btn ghost" id="privBtn">Tus datos</button>
+        <button class="btn ghost" id="planBtn">Plan y precio</button>
         <button class="btn ghost" id="exportBtn">Exportar copia</button>
         ${sync.familyId ? '' : '<button class="btn ghost" id="importBtn">Importar</button>'}
+        ${S.guideDone ? '<button class="btn ghost" id="guideBtn">Primeros pasos</button>' : ''}
       </div>
       <p class="muted" style="margin:10px 0 0">${sync.familyId
         ? `Todo lo que apuntes se comparte al momento con tu familia. Código para invitar: <b>${esc(sync.code)}</b>`
         : sync.enabled ? 'Ahora los datos sólo están en este móvil. Pulsa «Compartir con la familia» para que todos veáis lo mismo.'
         : 'Los datos se guardan en este dispositivo. Para compartirlos, exporta una copia y envíasela a tu familia.'}</p>
     </div>`;
+}
+
+function doseList() {
+  const given = S.doses[dkey()] || {}, doses = todaysDoses(), hm = nowHM();
+  return doses.length ? doses.map(d => {
+    const k = d.med.id + '|' + d.time, g = given[k], late = !g && d.time < hm;
+    return `<div class="dose ${late ? 'late' : ''}">
+      <span class="time">${d.time}</span>
+      <div class="grow"><div><b>${esc(d.med.name)}</b> <span class="muted">${esc(d.med.dose)}</span></div>
+        ${d.med.notes ? `<div class="muted">${esc(d.med.notes)}</div>` : ''}
+        <div class="muted">${g ? `${avatar(g.by, 1)} Se la dio ${esc(name(g.by))} a las ${g.at}` : late ? '<span class="pill alert">Pendiente</span>' : 'Aún no toca'}</div></div>
+      <button class="check ${g ? 'done' : ''}" data-dose="${k}" aria-label="Marcar como dada">${g ? CHECK : ''}</button>
+    </div>`; }).join('') : `<div class="empty">Sin medicación todavía.${S.mode === 'carer' ? '' : '<br><a href="#" data-go="med">Añade la primera</a>'}</div>`;
+}
+
+/* ---------- Resumen del día para WhatsApp ---------- */
+function dayReport() {
+  const today = dkey(), given = S.doses[today] || {}, doses = todaysDoses(), hm = nowHM();
+  const dateTxt = new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+  const lines = [`*${S.patient} · ${dateTxt}*`, ''];
+  if (doses.length) {
+    lines.push(`💊 Medicación: ${doses.filter(d => given[d.med.id + '|' + d.time]).length}/${doses.length} tomas`);
+    doses.forEach(d => { const g = given[d.med.id + '|' + d.time];
+      lines.push(`   ${g ? '✅' : d.time < hm ? '⚠️' : '⏳'} ${d.time} ${d.med.name}${g ? ` (${name(g.by)}, ${g.at})` : d.time < hm ? ' — sin marcar' : ''}`); });
+  }
+  const sh = S.shifts[today] || {};
+  lines.push(`🗓️ Turno: mañana ${sh.m ? name(sh.m) : 'libre'} · tarde ${sh.t ? name(sh.t) : 'libre'}`);
+  const next = S.appts.filter(a => a.date >= today).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0];
+  if (next) {
+    const when = new Date(next.date + 'T00:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'short' });
+    lines.push(`🏥 Próxima cita: ${next.title}, ${when}${next.time ? ' a las ' + next.time : ''}${next.with ? ` (acompaña ${name(next.with)})` : ' (¡falta quien acompañe!)'}`);
+  }
+  const notes = S.log.filter(l => dkey(new Date(l.ts)) === today);
+  if (notes.length) { lines.push('', '📝 Notas de hoy:'); notes.slice(0, 5).reverse().forEach(l => lines.push(`   • ${name(l.by)}: ${l.text}`)); }
+  lines.push('', '— Enviado desde Cuidamos');
+  return lines.join('\n');
+}
+function sendWhatsApp(text) { window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank'); }
+
+/* ---------- Primeros pasos ---------- */
+function guideSteps() {
+  return [
+    { t: 'Añade una medicina con sus horas', ok: S.meds.length > 0, go: () => { tab = 'med'; render(); editMed(); } },
+    { t: 'Marca una toma cuando se la deis', ok: Object.values(S.doses).some(m => Object.keys(m || {}).length),
+      go: () => S.meds.length ? toast('Pulsa el círculo de la derecha de una toma') : toast('Primero añade una medicina') },
+    { t: sync.enabled ? 'Invita a tus hermanos' : 'Añade al resto de la familia', ok: sync.enabled ? !!sync.familyId : S.members.length > 1,
+      go: () => sync.enabled ? accountSheet() : editMembers() },
+  ];
+}
+function guideCard() {
+  if (S.guideDone) return '';
+  const steps = guideSteps(), n = steps.filter(s => s.ok).length, demo = S.meds.some(m => m.id.startsWith('demo-'));
+  return `<h2>Primeros pasos · ${n}/3</h2><div class="card">
+    <ol class="steps">${steps.map((s, i) => `<li class="${s.ok ? 'ok' : ''}"><span class="n">${s.ok ? '✓' : i + 1}</span><span class="t grow">${s.t}</span>${s.ok ? '' : `<button class="btn ghost" data-step="${i}" style="padding:6px 12px">Hacerlo</button>`}</li>`).join('')}</ol>
+    <div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px">
+      ${demo ? '<button class="btn ghost" id="demoOff">Quitar el ejemplo</button>'
+        : sync.familyId ? '' : '<button class="btn ghost" id="demoOn">Ver con un ejemplo</button>'}
+      <button class="btn ghost" id="guideHide">${n === 3 ? '¡Hecho! Ocultar' : 'Ocultar'}</button>
+    </div></div>`;
+}
+function fillDemo() {
+  const t = new Date(); t.setDate(t.getDate() + 1);
+  S.meds.push({ id: 'demo-m1', active: true, name: 'Sintrom (ejemplo)', dose: '1 pastilla', notes: 'Con la cena', times: ['21:00'] },
+              { id: 'demo-m2', active: true, name: 'Omeprazol (ejemplo)', dose: '20 mg', notes: 'En ayunas', times: ['08:00'] });
+  S.appts.push({ id: 'demo-a1', title: 'Cardiólogo (ejemplo)', date: dkey(t), time: '10:00', place: 'Centro de salud', with: '', notes: 'Llevar el informe del análisis' });
+  S.expenses.push({ id: 'demo-e1', concept: 'Farmacia (ejemplo)', amount: 23.4, date: dkey(), paidBy: S.me });
+  S.log.unshift({ id: 'demo-l1', ts: Date.now(), by: S.me, text: 'Ejemplo: ha comido bien y ha dado un paseo corto.' });
+  save(); render(); toast('Ejemplo añadido. Lo quitas con «Quitar el ejemplo»');
+}
+function removeDemo() {
+  const real = x => !String(x.id).startsWith('demo-');
+  S.meds = S.meds.filter(real); S.appts = S.appts.filter(real); S.expenses = S.expenses.filter(real); S.log = S.log.filter(real);
+  Object.values(S.doses).forEach(m => Object.keys(m || {}).forEach(k => { if (k.startsWith('demo-')) delete m[k]; }));
+  save(); render(); toast('Ejemplo quitado');
+}
+
+/* ---------- Instrucciones y modo cuidadora ---------- */
+function editInstructions() {
+  openSheet(`<h3>Instrucciones para quien cuida</h3>
+    <p class="muted" style="margin-top:0">Las ve toda la familia y la cuidadora, en la pantalla de hoy. Escribe lo práctico: alergias, rutinas, qué hacer si…, teléfonos.</p>
+    <textarea id="ins" style="min-height:180px" placeholder="Ej.: Alérgica a la penicilina.&#10;Se pone nerviosa por la tarde: ponerle la radio.&#10;Si se cae, llamar a Laura (600 000 000).">${esc(S.instructions)}</textarea>
+    <div class="actions"><button class="btn ghost" id="cancel">Cancelar</button><button class="btn" id="ok">Guardar</button></div>`,
+  sh => { sh.querySelector('#cancel').onclick = closeSheet;
+    sh.querySelector('#ok').onclick = () => { S.instructions = sh.querySelector('#ins').value.trim(); save(); closeSheet(); render(); toast('Instrucciones guardadas'); }; });
+}
+function carerSheet() {
+  openSheet(`<h3>Modo cuidadora</h3>
+    <p class="muted" style="margin-top:0">Una pantalla sencilla para la cuidadora o para quien ayuda de vez en cuando: sólo lo de hoy, las instrucciones de la familia y un botón para apuntar cómo ha ido. Sin gastos ni ajustes.</p>
+    <p class="muted">Úsalo en el móvil o la tablet de la cuidadora. Elige quién es ella para que sus tomas queden a su nombre.</p>
+    <label>¿Quién va a usar este móvil?</label>
+    <select id="cw">${S.members.map(m => `<option value="${m.id}" ${m.id === S.me ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
+    <div class="actions"><button class="btn ghost" id="cancel">Cancelar</button><button class="btn" id="ok">Activar</button></div>`,
+  sh => { sh.querySelector('#cancel').onclick = closeSheet;
+    sh.querySelector('#ok').onclick = () => { S.me = sh.querySelector('#cw').value; S.mode = 'carer'; tab = 'hoy'; saveLocal(); closeSheet(); render(); scrollTo(0, 0); }; });
+}
+function viewCarer() {
+  const today = dkey(), sh = S.shifts[today] || {};
+  const dateTxt = new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+  const soon = S.appts.filter(a => a.date >= today).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0];
+  return `<div class="app carer" style="padding-bottom:40px">
+    <header><div><div class="eyebrow">${dateTxt.charAt(0).toUpperCase() + dateTxt.slice(1)}</div><h1>${esc(S.patient)}</h1></div>
+      <button class="btn ghost" id="carerOff" style="padding:8px 12px;font-size:14px">Salir</button></header>
+    <main>
+      <p class="muted" style="margin:0 4px">Eres <b>${esc(name(S.me))}</b>. Hoy por la mañana: ${sh.m ? esc(name(sh.m)) : 'nadie'} · por la tarde: ${sh.t ? esc(name(sh.t)) : 'nadie'}</p>
+      ${S.instructions ? `<h2>Instrucciones de la familia</h2><div class="card note">${esc(S.instructions)}</div>` : ''}
+      <h2>Medicación de hoy</h2><div class="card">${doseList()}</div>
+      ${soon ? `<h2>Próxima cita</h2><div class="card"><b>${esc(soon.title)}</b><div class="muted">${new Date(soon.date + 'T00:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}${soon.time ? ' · ' + soon.time : ''} · ${esc(soon.place)}</div>${soon.notes ? `<div style="margin-top:6px">${esc(soon.notes)}</div>` : ''}</div>` : ''}
+      <button class="btn block" id="carerLog" style="margin-top:18px;padding:16px">Apuntar cómo ha ido</button>
+      <button class="btn wa block" id="waDay" style="margin-top:10px;padding:16px">Enviar resumen a la familia por WhatsApp</button>
+      ${S.log.length ? `<h2>Últimas notas</h2><div class="card">${S.log.slice(0, 4).map(l => `<div class="log-item"><span class="muted">${esc(name(l.by))} · ${new Date(l.ts).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span><div>${esc(l.text)}</div></div>`).join('')}</div>` : ''}
+    </main></div>`;
+}
+
+/* ---------- Hoja imprimible ---------- */
+function printWeek() {
+  const doses = todaysDoses();
+  if (!doses.length) return toast('Primero añade la medicación');
+  const days = weekDays();
+  $('#print').innerHTML = `<h1>Medicación de ${esc(S.patient)}</h1>
+    <div>Semana del ${days[0].toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })} al ${days[6].toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })}. Marca con una ✗ cada toma que des y pon tu inicial.</div>
+    <table><thead><tr><th>Hora</th><th>Medicamento</th>${days.map(d => `<th>${d.toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric' })}</th>`).join('')}</tr></thead>
+    <tbody>${doses.map(d => `<tr><td><b>${d.time}</b></td><td><b>${esc(d.med.name)}</b><br>${esc(d.med.dose)}${d.med.notes ? ' · ' + esc(d.med.notes) : ''}</td>${days.map(() => '<td class="box"></td>').join('')}</tr>`).join('')}</tbody></table>
+    ${S.instructions ? `<div class="ins"><b>Instrucciones:</b>\n${esc(S.instructions)}</div>` : ''}
+    <p>Familia: ${S.members.map(m => esc(m.name)).join(', ')}</p>`;
+  window.print();
 }
 
 /* ---------- Medicación ---------- */
@@ -339,6 +504,7 @@ function viewMed() {
         <div style="margin-top:8px" class="chips">${m.times.map(t => `<span class="pill">${t}</span>`).join('')}</div></div>
       <button class="icon-btn" data-edit-med="${m.id}" aria-label="Editar">✎</button>
     </div></div>`).join('') : `<div class="card empty">Pulsa + para añadir un medicamento con sus horas.</div>`}
+    ${S.meds.length ? '<button class="btn ghost block" id="printBtn">Imprimir la hoja de la semana para la nevera</button>' : ''}
     <h2>Últimos 7 días</h2><div class="card">${adherence()}</div>`;
 }
 function adherence() {
@@ -398,7 +564,8 @@ function viewTurnos() {
         ${slot(k, 'm', 'Mañana')}${slot(k, 't', 'Tarde')}</div>`; }).join('')}</div>
     <h2>Reparto de esta semana</h2>
     <div class="card">${S.members.map(m => `<div class="balance"><span class="row">${avatar(m.id, 1)} ${esc(m.name)}</span><b>${count[m.id] || 0} turnos</b></div>`).join('')}</div>
-    <p class="muted" style="margin:4px">Toca un hueco para asignarlo. Vuelve a tocar para cambiarlo o dejarlo libre.</p>`;
+    <p class="muted" style="margin:4px">Toca un hueco para asignarlo. Vuelve a tocar para cambiarlo o dejarlo libre.</p>
+    ${planNote()}`;
 }
 function pickShift(k, part) {
   const cur = (S.shifts[k] || {})[part];
@@ -471,7 +638,8 @@ function viewGastos() {
     ${moves.length ? `<h2>Para quedar en paz</h2><div class="card">${moves.map(m => `<div class="balance"><span>${esc(name(m.from))} → ${esc(name(m.to))}</span><b>${eur(m.amount)}</b></div>`).join('')}
       <button class="btn ghost block" id="settle" style="margin-top:10px">Marcar todo como saldado</button></div>` : ''}
     <h2>Movimientos</h2>${S.expenses.length ? `<div class="card">${[...S.expenses].reverse().map(e => `<div class="balance"><span class="row">${avatar(e.paidBy, 1)}<span>${esc(e.concept)}<br><span class="muted">${new Date(e.date + 'T00:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}</span></span></span>
-      <span class="row"><b>${eur(e.amount)}</b><button class="icon-btn" data-del-exp="${e.id}" aria-label="Borrar">×</button></span></div>`).join('')}</div>` : '<div class="card empty">Farmacia, pañales, taxi al hospital… Pulsa + para apuntar un gasto.</div>'}`;
+      <span class="row"><b>${eur(e.amount)}</b><button class="icon-btn" data-del-exp="${e.id}" aria-label="Borrar">×</button></span></div>`).join('')}</div>` : '<div class="card empty">Farmacia, pañales, taxi al hospital… Pulsa + para apuntar un gasto.</div>'}
+    ${planNote()}`;
 }
 function addExpense() {
   openSheet(`<h3>Nuevo gasto</h3>
@@ -514,7 +682,60 @@ function editMembers() {
     sh.querySelector('#reset').onclick = () => { if (confirm('Se borrará todo lo guardado en este dispositivo. No se puede deshacer. ¿Seguro?')) {
       // Primero desconectar, para que borrar este móvil no borre nada de la familia
       if (sync.familyId || sync.user) sync.signOut().catch(() => {});
-      try { localStorage.removeItem(KEY); } catch {} S = blank(); draftMembers = []; closeSheet(); render(); } };
+      wipeLocal(); closeSheet(); render(); } };
+  });
+}
+
+/* ---------- Plan y precio ---------- */
+const planNote = () => `<p class="muted" style="margin:14px 4px">Incluido en el plan Familia · <b>gratis mientras Cuidamos está en pruebas</b>. <a href="#" class="planLink">Ver precios</a></p>`;
+function planSheet() {
+  openSheet(`<h3>Plan y precio</h3>
+    <p class="card" style="margin-top:0">🎁 <b>Ahora mismo todo es gratis</b> mientras Cuidamos está en pruebas. No te pediremos tarjeta, y te avisaremos con tiempo antes de cobrar nada.</p>
+    <div class="card plan"><b>Gratis, para siempre</b>
+      <ul><li>Medicación con avisos y quién dio cada toma</li><li>Diario e instrucciones para quien cuida</li><li>Citas médicas</li>
+      <li>Modo cuidadora y hoja para la nevera</li><li>Hasta 3 familiares</li></ul></div>
+    <div class="card plan pro"><div class="row"><b class="grow">Familia</b><span class="pill">Lo paga uno, lo usan todos</span></div>
+      <div style="margin-top:6px"><span class="price">3,99 €</span> <span class="muted">al mes por familia</span> · o <b>29 € al año</b> <span class="muted">(ahorras un 39 %)</span></div>
+      <ul><li>Todo lo gratuito</li><li>Gastos compartidos y quién debe a quién</li><li>Calendario de turnos</li><li>Familiares ilimitados</li></ul>
+      <p class="muted" style="margin:8px 0 0">Entre 4 hermanos sale a <b>menos de 1 € al mes</b> cada uno. Menos que un café.</p></div>
+    <div class="actions"><button class="btn" id="ok">Entendido</button></div>`,
+  sh => { sh.querySelector('#ok').onclick = closeSheet; });
+}
+
+/* ---------- Tus datos ---------- */
+function wipeLocal() {
+  try { localStorage.removeItem(KEY); } catch {}
+  S = blank(); draftMembers = []; tab = 'hoy';
+}
+function privacySheet() {
+  openSheet(`<h3>Tus datos</h3>
+    <div class="card"><b>📍 Dónde se guardan</b><p class="muted" style="margin:6px 0 0">${sync.familyId
+      ? 'En este móvil y, para compartirlos con tu familia, en servidores de Supabase en Fráncfort (Alemania, Unión Europea). Viajan por conexión cifrada.'
+      : 'Ahora mismo, sólo en este móvil. Si compartes con la familia, se guardarán también en servidores de Supabase en Fráncfort (Alemania, Unión Europea).'}</p></div>
+    <div class="card"><b>👪 Quién los ve</b><p class="muted" style="margin:6px 0 0">Sólo quien entra con su email y el código de vuestra familia. No hay anuncios, no vendemos datos y no los usamos para nada más.</p></div>
+    <div class="card"><b>📝 Qué guardamos</b><p class="muted" style="margin:6px 0 0">Sólo lo que apuntáis (medicación, turnos, citas, gastos y notas) y el email para entrar. No pedimos diagnósticos ni historial médico: apunta sólo lo que os haga falta.</p></div>
+    <div class="card"><b>🗑️ Llévatelos o bórralos cuando quieras</b>
+      <button class="btn ghost block" id="pExport" style="margin-top:10px">Descargar una copia de todo</button>
+      <button class="btn ghost block" id="pLocal" style="margin-top:8px">Borrar los datos de este móvil</button>
+      ${sync.familyId ? '<button class="btn danger block" id="pAll" style="margin-top:8px">Borrar todo de la familia, para todos</button>' : ''}</div>
+    <div class="actions"><button class="btn" id="ok">Cerrar</button></div>`,
+  sh => {
+    sh.querySelector('#ok').onclick = closeSheet;
+    sh.querySelector('#pExport').onclick = exportData;
+    sh.querySelector('#pLocal').onclick = async () => {
+      if (!confirm(sync.familyId ? 'Este móvil saldrá de la familia y se borrará lo guardado aquí. Lo de la familia sigue a salvo para los demás. ¿Seguir?'
+        : 'Se borrará todo lo guardado en este móvil. No se puede deshacer. ¿Seguir?')) return;
+      if (sync.familyId || sync.user) await sync.signOut().catch(() => {});
+      wipeLocal(); closeSheet(); render(); toast('Datos de este móvil borrados');
+    };
+    const all = sh.querySelector('#pAll');
+    if (all) all.onclick = async () => {
+      const typed = prompt('Se borrará TODO lo de la familia, en todos los móviles y en el servidor. No se puede deshacer.\n\nPara confirmarlo, escribe BORRAR');
+      if ((typed || '').trim().toUpperCase() !== 'BORRAR') return toast('No se ha borrado nada');
+      busy(all, true);
+      try { await sync.wipeFamily(); wipeLocal(); closeSheet(); render(); toast('Todo borrado'); }
+      catch (err) { toast(errMsg(err)); } finally { busy(all, false); }
+    };
   });
 }
 
@@ -555,6 +776,16 @@ function bindView() {
   on('settle', () => { if (confirm('Se borrarán los movimientos y las cuentas volverán a cero. ¿Seguir?')) { S.expenses = []; save(); render(); } });
   on('notifyBtn', askNotify); on('membersBtn', editMembers); on('exportBtn', exportData); on('importBtn', importData);
   on('accountBtn', accountSheet);
+  on('waDay', () => sendWhatsApp(dayReport()));
+  on('insEdit', e => { e.preventDefault(); editInstructions(); });
+  on('carerBtn', carerSheet); on('printBtn', printWeek); on('privBtn', privacySheet); on('planBtn', planSheet);
+  on('guideBtn', () => { S.guideDone = false; saveLocal(); render(); scrollTo(0, 0); });
+  on('guideHide', () => { S.guideDone = true; saveLocal(); render(); toast('Lo tienes en Ajustes › Primeros pasos'); });
+  on('demoOn', fillDemo); on('demoOff', removeDemo);
+  document.querySelectorAll('[data-step]').forEach(b => b.onclick = () => guideSteps()[+b.dataset.step].go());
+  document.querySelectorAll('.planLink').forEach(a => a.onclick = e => { e.preventDefault(); planSheet(); });
+  on('carerLog', addLog);
+  on('carerOff', () => { if (confirm('¿Volver a la app completa?')) { S.mode = 'family'; saveLocal(); render(); } });
 }
 
 /* ================= Avisos de medicación ================= */
@@ -655,13 +886,14 @@ function connectedSheet() {
   openSheet(`<h3>Familia conectada ✓</h3>
     <p class="muted" style="margin-top:0">Pasa este código a tus hermanos o a quien ayude. Se instalan la app, entran con su email y lo escriben.</p>
     <div class="code">${esc(sync.code)}</div>
-    <div class="actions"><button class="btn" id="share">Enviar invitación</button></div>
+    <div class="actions"><button class="btn wa" id="waInv">Invitar por WhatsApp</button><button class="btn ghost" id="share">Otra forma</button></div>
     <p class="muted">Sesión: ${esc(sync.user?.email || '')}</p>
     <button class="btn ghost block" id="who">Cambiar quién soy en este móvil</button>
     <button class="btn danger block" id="out" style="margin-top:10px">Cerrar sesión en este móvil</button>`,
   sh => {
+    const text = `Te invito a Cuidamos para organizarnos con ${S.patient}: medicación, turnos, citas y gastos, todos viendo lo mismo.\n\n1. Abre ${link}\n2. Entra con tu email (te llega un enlace)\n3. Pon el código de la familia: *${sync.code}*`;
+    sh.querySelector('#waInv').onclick = () => sendWhatsApp(text);
     sh.querySelector('#share').onclick = async () => {
-      const text = `Te invito a Cuidamos para organizarnos con ${S.patient}. Abre ${link}, entra con tu email y pon el código ${sync.code}`;
       if (navigator.share) navigator.share({ title: 'Cuidamos', text }).catch(() => {});
       else { try { await navigator.clipboard.writeText(text); toast('Invitación copiada'); } catch { toast(text); } }
     };

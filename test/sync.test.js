@@ -64,6 +64,7 @@ function fakeServer() {
         if (name === 'create_family') { const f = { id: 'fam' + families.length, code: 'ABC12' + families.length }; families.push(f); famUsers.push({ family_id: f.id, user_id: uid }); return { data: f, error: null }; }
         if (name === 'join_family') { const f = families.find(x => x.code === args.p_code); if (!f) return { data: null, error: new Error('Código no válido') };
           famUsers.push({ family_id: f.id, user_id: uid }); return { data: f, error: null }; }
+        if (name === 'leave_family') { const i = famUsers.findIndex(x => x.family_id === args.f && x.user_id === uid); if (i >= 0) famUsers.splice(i, 1); return { data: null, error: null }; }
       },
       channel() {
         const ch = { on(_t, filter, cb) { ch.sub = { family: filter.filter.split('eq.')[1], cb }; return ch; },
@@ -185,6 +186,20 @@ const tick = () => new Promise(r => setTimeout(r, 20));
   await pablo.sync.signOut(); pablo.S = blank(); pablo.save(); await tick();
   assert.strictEqual([...server.items.values()].filter(r => !r.deleted).length, before);
   console.log('✓ cerrar sesión y vaciar el móvil no borra datos de la familia');
+
+  // 10) Las instrucciones para la cuidadora viajan aparte y llegan a todos
+  laura.S.instructions = 'No le deis café por la tarde'; laura.save(); await tick(); await tick();
+  assert.strictEqual(laura2.S.instructions, 'No le deis café por la tarde');
+  eq(lib.fromItems(lib.toItems(laura.S)).instructions, 'No le deis café por la tarde');
+  console.log('✓ las instrucciones para quien cuida se comparten');
+
+  // 11) Borrar todo de la familia: el servidor queda sin datos y el otro móvil se vacía
+  await laura.sync.wipeFamily(); await tick(); await tick();
+  assert.strictEqual([...server.items.values()].filter(r => !r.deleted).length, 0, 'nada sin borrar');
+  assert.ok([...server.items.values()].every(r => r.data === null), 'sin contenido guardado');
+  assert.strictEqual(laura.sync.familyId, null);
+  assert.strictEqual(laura2.S.meds.length, 0); assert.strictEqual(laura2.S.patient, '');
+  console.log('✓ «borrar todo» vacía la familia en el servidor y en los demás móviles');
 
   console.log('\nTodo OK');
   process.exit(0);
