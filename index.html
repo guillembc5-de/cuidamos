@@ -278,7 +278,7 @@ function welcome() {
     <div class="row"><input id="mName" placeholder="Nombre" class="grow"><button class="btn" id="mAdd">Añadir</button></div>
     <div class="chips" id="chips" style="margin-top:10px"></div>
     <div class="actions"><button class="btn block" id="start">Empezar</button></div>
-    ${sync.user && !sync.familyId ? `<p class="card" style="margin-top:12px">✓ Has entrado como <b>${esc(sync.user.email)}</b>. Rellena esto y pulsa <b>Empezar</b>: crearemos tu familia y te daremos el código para invitar al resto.</p>` : ''}
+    ${sync.user && !sync.familyId ? `<p class="card" style="margin-top:12px">✓ Has entrado como <b>${esc(sync.user.email)}</b>. Rellena esto y pulsa <b>Empezar</b>: crearemos tu familia y te daremos el código para invitar al resto.<br><a href="#" id="haveCode">¿Te ha invitado un familiar? Escribe su código</a></p>` : ''}
     ${sync.enabled && !sync.user ? `<button class="btn ghost block" id="joinExisting" style="margin-top:12px">Mi familia ya usa Cuidamos: entrar</button>` : ''}
     <p class="muted" style="margin-top:14px">También puedes <a href="#" id="importLink">importar una copia</a> que te haya pasado otro familiar.</p>
     <p class="muted">Gratis para empezar · Tus datos sólo los ve tu familia y se guardan en la UE. <a href="#" id="privLink">Más detalles</a></p>
@@ -307,6 +307,7 @@ function bindWelcome() {
   $('#importLink').onclick = e => { e.preventDefault(); importData(); };
   $('#privLink').onclick = e => { e.preventDefault(); privacySheet(); };
   const je = $('#joinExisting'); if (je) je.onclick = () => accountSheet();
+  const hc = $('#haveCode'); if (hc) hc.onclick = e => { e.preventDefault(); familySheet(); };
   chips();
 }
 
@@ -872,12 +873,12 @@ function accountSheet() {
   if (sync.familyId) return connectedSheet();
   if (sync.user) return familySheet();
   openSheet(`<h3>Compartir con la familia</h3>
-    <p class="muted" style="margin-top:0">Entra con tu email y verás lo mismo que el resto de la familia, en tiempo real. Sin contraseñas: te mandamos un enlace para entrar.</p>
+    <p class="muted" style="margin-top:0">Son dos pasos:<br><b>1.</b> Entras con tu email (sin contraseña: te llega un enlace).<br><b>2.</b> Te unes a tu familia con el <b>código de 6 letras</b> que te pase el familiar que la creó, o creas tú la familia.</p>
     <label>Tu email</label><input id="em" type="email" inputmode="email" autocomplete="email" placeholder="tu@email.com">
-    <div id="codeBox" style="display:none"><p class="card" style="margin:14px 0 0">📩 Te hemos enviado un email. <b>Ábrelo en este mismo móvil y pulsa el enlace</b>: volverás aquí ya dentro.</p>
-      <label>¿El email trae un código de números? Escríbelo aquí</label>
-      <input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="123456"></div>
-    <div class="actions"><button class="btn ghost" id="cancel">Cancelar</button><button class="btn" id="go">Enviar código</button></div>`,
+    <div id="codeBox" style="display:none"><p class="card" style="margin:14px 0 0">📩 Te hemos enviado un email (en inglés, de «Supabase Auth», asunto «Your sign-in link»). <b>Ábrelo en este mismo móvil y pulsa «Sign in»</b>: volverás aquí ya dentro. Si no lo ves, mira en spam.</p>
+      <details style="margin-top:10px"><summary class="muted">¿Te ha llegado un número en vez de un enlace?</summary>
+        <input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="123456" style="margin-top:8px"></details></div>
+    <div class="actions"><button class="btn ghost" id="cancel">Cancelar</button><button class="btn" id="go">Enviarme el enlace</button></div>`,
   sh => {
     let sent = false;
     sh.querySelector('#cancel').onclick = closeSheet;
@@ -888,9 +889,10 @@ function accountSheet() {
       try {
         if (!sent) {
           await sync.sendCode(email); sent = true;
-          sh.querySelector('#codeBox').style.display = ''; sh.querySelector('#otp').focus();
-          btn.textContent = 'Entrar con el código'; toast('Revisa tu correo');
+          sh.querySelector('#codeBox').style.display = '';
+          btn.textContent = 'Entrar con el número'; toast('Revisa tu correo');
         } else {
+          if (!sh.querySelector('#otp').value.trim()) return toast('Pulsa el enlace del email; el número sólo si te ha llegado uno');
           const r = await sync.verifyCode(email, sh.querySelector('#otp').value.trim(), hasLocalData());
           if (r === 'joined') { closeSheet(); afterJoin(); } else familySheet();
         }
@@ -901,11 +903,14 @@ function accountSheet() {
 
 function familySheet() {
   openSheet(`<h3>Tu familia</h3>
+    <p class="card" style="margin-top:0">✓ Ya has entrado${sync.user?.email ? ` como <b>${esc(sync.user.email)}</b>` : ''}. Último paso: elige una opción.</p>
     ${hasLocalData() ? `<button class="card row" id="create" style="width:100%;cursor:pointer;text-align:left">
-      <span class="grow"><b>Soy el primero</b><br><span class="muted">Crea la familia con lo que ya has apuntado en este móvil y te damos un código para invitar al resto.</span></span>›</button>` : ''}
-    <div class="card"><b>Me han pasado un código</b>
-      <div class="row" style="margin-top:10px"><input id="fc" class="grow" maxlength="6" placeholder="ABC123" style="text-transform:uppercase;letter-spacing:.15em"><button class="btn" id="join">Unirme</button></div></div>
-    ${hasLocalData() ? '' : `<button class="btn ghost block" id="create">Crear una familia nueva</button>`}
+      <span class="grow"><b>Soy el primero de mi familia</b><br><span class="muted">Crea la familia con lo que ya has apuntado en este móvil. Te daremos un código de 6 letras para que se unan los demás.</span></span>›</button>` : ''}
+    <div class="card"><b>Me ha invitado un familiar</b>
+      <p class="muted" style="margin:4px 0 0">Escribe el código de 6 letras que te ha pasado (por WhatsApp, por ejemplo). <b>No viene en el email</b>: lo tiene quien creó la familia, en Ajustes › «Familia conectada».</p>
+      <div class="row" style="margin-top:10px"><input id="fc" class="grow" maxlength="6" placeholder="ABC123" autocomplete="off" style="text-transform:uppercase;letter-spacing:.15em"><button class="btn" id="join">Unirme</button></div></div>
+    ${hasLocalData() ? '' : `<button class="card row" id="create" style="width:100%;cursor:pointer;text-align:left">
+      <span class="grow"><b>Nadie me ha invitado: soy el primero</b><br><span class="muted">Escribe a quién cuidáis y quiénes sois, y pulsa Empezar. Te daremos el código para invitar al resto.</span></span>›</button>`}
     <button class="btn danger block" id="out" style="margin-top:14px">Cerrar sesión</button>`,
   sh => {
     sh.querySelector('#create').onclick = async e => {
