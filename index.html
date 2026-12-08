@@ -356,6 +356,7 @@ function viewHoy() {
         ${sync.enabled ? `<button class="btn" id="accountBtn">${sync.familyId ? 'Familia conectada ✓' : 'Compartir con la familia'}</button>` : ''}
         <button class="btn ghost" id="notifyBtn">${'Notification' in window && Notification.permission === 'granted' ? (S.pushOn && sync.familyId ? 'Avisos activados ✓ (también con la app cerrada)' : 'Avisos activados ✓') : 'Activar avisos de medicación'}</button>
         <button class="btn ghost" id="membersBtn">Familia</button>
+        <button class="btn ghost" id="fbBtn">💬 Danos tu opinión</button>
         <button class="btn ghost" id="carerBtn">Modo cuidadora</button>
         <button class="btn ghost" id="printBtn">Hoja para la nevera</button>
         <button class="btn ghost" id="privBtn">Tus datos</button>
@@ -703,6 +704,40 @@ function planSheet() {
   sh => { sh.querySelector('#ok').onclick = closeSheet; });
 }
 
+/* ---------- Opiniones ---------- */
+const APP_VERSION = '2026-12-08';
+function feedbackSheet() {
+  let rating = 0;
+  openSheet(`<h3>Danos tu opinión</h3>
+    <p class="muted" style="margin-top:0">Cuidamos acaba de empezar y la estamos haciendo con las primeras familias. Lo leemos todo.</p>
+    <label>¿Qué tal te está siendo útil?</label>
+    <div class="row" id="stars" style="gap:6px">${[1, 2, 3, 4, 5].map(n => `<button class="btn ghost" data-r="${n}" style="flex:1;padding:10px 0;font-size:20px">${n}</button>`).join('')}</div>
+    <div class="row muted" style="justify-content:space-between;font-size:12px;margin-top:4px"><span>Nada</span><span>Muchísimo</span></div>
+    <label>¿Qué cambiarías o qué echas en falta?</label>
+    <textarea id="fbText" maxlength="2000" placeholder="Ej.: me gustaría poder apuntar la tensión; no entiendo cómo invitar a mi hermano…"></textarea>
+    <label>Si quieres que te contestemos, tu email o teléfono (opcional)</label>
+    <input id="fbContact" maxlength="200" value="${esc(sync.user?.email || '')}">
+    <div class="actions"><button class="btn ghost" id="cancel">Cancelar</button><button class="btn" id="ok">Enviar</button></div>`,
+  sh => {
+    sh.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { rating = +b.dataset.r;
+      sh.querySelectorAll('[data-r]').forEach(x => { const on = +x.dataset.r <= rating; x.style.background = on ? 'var(--brand)' : ''; x.style.color = on ? '#fff' : ''; }); });
+    sh.querySelector('#cancel').onclick = closeSheet;
+    sh.querySelector('#ok').onclick = async e => {
+      const message = sh.querySelector('#fbText').value.trim(), contact = sh.querySelector('#fbContact').value.trim();
+      if (!rating && !message) return toast('Elige una nota o escribe algo');
+      const c = window.CUIDAMOS_CONFIG; if (!c) return toast('Sin conexión con el servidor');
+      busy(e.target, true);
+      try {
+        const r = await fetch(c.url + '/rest/v1/feedback', { method: 'POST',
+          headers: { apikey: c.anonKey, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+          body: JSON.stringify({ rating: rating || null, message: message || null, contact: contact || null, app_version: APP_VERSION }) });
+        if (!r.ok) throw new Error(r.status);
+        closeSheet(); toast('¡Gracias! Lo leeremos con calma');
+      } catch { toast('No se ha podido enviar: revisa la conexión'); } finally { busy(e.target, false); }
+    };
+  });
+}
+
 /* ---------- Tus datos ---------- */
 function wipeLocal() {
   try { localStorage.removeItem(KEY); } catch {}
@@ -788,6 +823,7 @@ function bindView() {
   on('accountBtn', accountSheet);
   on('waDay', () => sendWhatsApp(dayReport()));
   on('insEdit', e => { e.preventDefault(); editInstructions(); });
+  on('fbBtn', feedbackSheet);
   on('carerBtn', carerSheet); on('printBtn', printWeek); on('privBtn', privacySheet); on('planBtn', planSheet);
   on('guideBtn', () => { S.guideDone = false; saveLocal(); render(); scrollTo(0, 0); });
   on('guideHide', () => { S.guideDone = true; saveLocal(); render(); toast('Lo tienes en Ajustes › Primeros pasos'); });

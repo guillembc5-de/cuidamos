@@ -2,7 +2,7 @@
 
 App web instalable (PWA) para que una familia coordine el cuidado de una persona mayor.
 
-**En línea:** https://guillembc5-de.github.io/cuidamos/  ·  Supabase: proyecto `cuidamos` (Europa, plan Free)
+**En línea:** https://guillembc5-de.github.io/cuidamos/ (app) · https://guillembc5-de.github.io/cuidamos/conoce/ (página de presentación)  ·  Supabase: proyecto `cuidamos` (Europa, plan Free)
 
 ## Qué hace
 - **Hoy**: tomas de medicación del día con check (quién la dio y a qué hora), tomas atrasadas en rojo, próxima cita y un diario compartido.
@@ -18,6 +18,8 @@ App web instalable (PWA) para que una familia coordine el cuidado de una persona
 - **Hoja para la nevera**: la medicación de la semana en una tabla para imprimir y marcar a mano.
 - **Tus datos**: dónde se guardan (UE), quién los ve, descargar copia, borrar el móvil, borrar todo lo de la familia en el servidor o borrar tu cuenta (email incluido; si eres el último de la familia, se borra todo). La función del servidor está en `supabase/002-borrar-cuenta.sql`, ya ejecutada.
 - **Avisos con la app cerrada** (Web Push): al activar los avisos con la familia conectada, el móvil se suscribe. Cada minuto `pg_cron` llama a la Edge Function `avisos` (`supabase/functions/avisos/index.ts`), que mira qué tomas tocan y no están marcadas y avisa a toda la familia una sola vez. Las claves VAPID las crea la función y se guardan en una tabla que nadie más puede leer. SQL en `supabase/003-avisos-push.sql`, ya ejecutado; la función está desplegada sin «Verify JWT». En iPhone sólo funciona con la app añadida a la pantalla de inicio (iOS 16.4 o posterior).
+- **Opiniones**: botón «Danos tu opinión» (nota del 1 al 5 y comentario). Se guarda en la tabla `feedback`.
+- **Página de presentación** (`conoce/`): explica la app y recoge emails de quien quiere ayuda para empezar (tabla `leads`, con `source` sacado de `?ref=`). Las dos tablas sólo admiten escribir; se leen en Supabase → Table Editor. SQL en `supabase/004-interesados-y-opiniones.sql`, ya ejecutado.
 - **Plan y precio**: gratis para siempre lo básico; plan Familia 3,99 €/mes o 29 €/año. Por ahora sólo informa: todo es gratis mientras está en pruebas.
 
 Sin `config.js` relleno, la app funciona igual pero sólo en ese móvil.
