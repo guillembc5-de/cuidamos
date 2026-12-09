@@ -75,6 +75,22 @@
     return m;
   }
 
+  /* ---------- Plan Familia (pura) ----------
+   * enforce: si es false, todo es gratis (fase de pruebas).
+   * trialStart: cuándo se creó la familia (o se empezó a usar en este móvil).
+   * sub: fila de public.subscriptions o null.
+   * Devuelve { pro, reason: 'pruebas'|'pagado'|'prueba'|'caducado', daysLeft, until } */
+  const PAID = ['active', 'trialing', 'past_due'];
+  function planState({ enforce, trialDays = 14, trialStart, sub, now = Date.now() }) {
+    if (!enforce) return { pro: true, reason: 'pruebas' };
+    const end = sub && sub.current_period_end ? Date.parse(sub.current_period_end) : 0;
+    if (sub && (PAID.includes(sub.status) || end > now)) return { pro: true, reason: 'pagado', until: sub.current_period_end, status: sub.status, cancel: !!sub.cancel_at_period_end };
+    const start = trialStart ? Date.parse(trialStart) : now;
+    const left = Math.ceil((start + trialDays * 864e5 - now) / 864e5);
+    if (left > 0) return { pro: true, reason: 'prueba', daysLeft: left };
+    return { pro: false, reason: 'caducado', daysLeft: 0 };
+  }
+
   /* ---------- Motor de sincronización ---------- */
   const LS = 'cuidamos:sync:v1';
   const store = {
@@ -282,6 +298,17 @@
           st = { familyId: null, code: null, server: {}, pending: {}, base: {} }; persist(); user = null; setStatus('sin sesión');
         }
       },
+      // Plan: cuándo se creó la familia y su suscripción (si la hay)
+      async loadPlan() {
+        if (!st.familyId) return null;
+        const c = await client();
+        const [f, s] = await Promise.all([
+          c.from('families').select('created_at').eq('id', st.familyId).maybeSingle(),
+          c.from('subscriptions').select('status,plan,current_period_end,cancel_at_period_end').eq('family_id', st.familyId).maybeSingle(),
+        ]);
+        if (f.error) throw f.error;
+        return { familyCreatedAt: f.data?.created_at || null, sub: s.error ? null : s.data || null };
+      },
       // Avisos push: guardar o quitar la suscripción de este móvil
       async savePush(sub, memberId) {
         if (!st.familyId) return;
@@ -314,6 +341,6 @@
     return api;
   }
 
-  const mod = { toItems, fromItems, diff, merge, createSync, LOCAL_KEYS };
+  const mod = { toItems, fromItems, diff, merge, createSync, planState, LOCAL_KEYS };
   if (typeof module !== 'undefined') module.exports = mod; else root.CuidamosSync = mod;
 })(typeof window !== 'undefined' ? window : globalThis);

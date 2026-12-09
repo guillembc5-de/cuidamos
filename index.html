@@ -261,7 +261,7 @@ function render() {
   root.querySelectorAll('nav button').forEach(b => b.onclick = () => { tab = b.dataset.tab; render(); scrollTo(0, 0); });
   $('#meSel').onchange = e => { S.me = e.target.value; save(); render(); enablePush(); };
   const fab = $('#fab');
-  if (fab) fab.onclick = { hoy: addLog, med: () => editMed(), citas: () => editAppt(), gastos: addExpense }[tab];
+  if (fab) fab.onclick = { hoy: addLog, med: () => editMed(), citas: () => editAppt(), gastos: () => needPro('Apuntar gastos') || addExpense() }[tab];
   bindView();
 }
 
@@ -297,7 +297,7 @@ function bindWelcome() {
     const p = $('#pName').value.trim();
     if (!p) return toast('Escribe a quién cuidáis');
     if (!draftMembers.length) return toast('Añade al menos una persona');
-    Object.assign(S, { setup: true, patient: p, members: draftMembers, me: draftMembers[0].id });
+    Object.assign(S, { setup: true, patient: p, members: draftMembers, me: draftMembers[0].id, since: S.since || new Date().toISOString() });
     save(); render();
     // Si ya ha entrado con su email pero aún no tiene familia, crearla ahora con estos datos
     if (sync.user && !sync.familyId) {
@@ -553,6 +553,7 @@ function weekDays() {
   return [...Array(7)].map((_, i) => { const x = new Date(d); x.setDate(d.getDate() + i); return x; });
 }
 function viewTurnos() {
+  if (!plan().pro) return paywall('turnos');
   const days = weekDays(), today = dkey();
   const count = {}; days.forEach(d => { const s = S.shifts[dkey(d)] || {}; [s.m, s.t].forEach(x => x && (count[x] = (count[x] || 0) + 1)); });
   const slot = (k, part, lbl) => { const v = (S.shifts[k] || {})[part];
@@ -631,6 +632,7 @@ function balances() {
   return { total, bal, moves };
 }
 function viewGastos() {
+  if (!plan().pro) return paywall('gastos');
   const { total, bal, moves } = balances();
   return `<div class="summary" style="grid-template-columns:1fr 1fr">
       <div class="stat"><b>${eur(total)}</b><span>gastado en total</span></div>
@@ -678,6 +680,7 @@ function editMembers() {
       if (!confirm(`¿Quitar a ${name(id)}? Sus gastos y turnos se quedan apuntados.`)) return;
       S.members = S.members.filter(m => m.id !== id); if (S.me === id) S.me = S.members[0].id; save(); editMembers(); render(); });
     sh.querySelector('#mAdd').onclick = () => { const v = sh.querySelector('#m1').value.trim(); if (!v) return;
+      if (S.members.length >= 3 && needPro('Tener más de 3 familiares')) return;
       const used = S.members.map(m => m.color); S.members.push({ id: uid(), name: v, color: COLORS.find(c => !used.includes(c)) || COLORS[S.members.length % COLORS.length] });
       save(); editMembers(); render(); };
     sh.querySelector('#ok').onclick = () => { const p = sh.querySelector('#p1').value.trim(); if (p) S.patient = p; save(); closeSheet(); render(); };
@@ -689,10 +692,58 @@ function editMembers() {
 }
 
 /* ---------- Plan y precio ---------- */
-const planNote = () => `<p class="muted" style="margin:14px 4px">Incluido en el plan Familia · <b>gratis mientras Cuidamos está en pruebas</b>. <a href="#" class="planLink">Ver precios</a></p>`;
+const PLANS = Object.assign({ enforce: false, trialDays: 14 }, window.CUIDAMOS_CONFIG?.plans);
+let PLAN_DATA = (() => { try { return JSON.parse(localStorage.getItem('cuidamos:plan')) || {}; } catch { return {}; } })();
+const plan = () => (window.CuidamosSync ? CuidamosSync.planState : () => ({ pro: true, reason: 'pruebas' }))({
+  enforce: PLANS.enforce, trialDays: PLANS.trialDays, sub: sync.familyId ? PLAN_DATA.sub : null,
+  trialStart: (sync.familyId && PLAN_DATA.familyCreatedAt) || S.since });
+async function refreshPlan() {
+  if (!sync.familyId || !sync.loadPlan) return;
+  try {
+    const d = await sync.loadPlan(); if (!d) return;
+    const changed = JSON.stringify(d) !== JSON.stringify(PLAN_DATA);
+    PLAN_DATA = d; try { localStorage.setItem('cuidamos:plan', JSON.stringify(d)); } catch {}
+    if (changed) { if ($('#sheetBg').classList.contains('open')) needsRender = true; else render(); }
+  } catch (e) { console.warn('Cuidamos: no se pudo leer el plan', e); }
+}
+const fmtDate = iso => new Date(iso).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+function planStatusText(p = plan()) {
+  if (p.reason === 'pruebas') return '🎁 <b>Ahora mismo todo es gratis</b> mientras Cuidamos está en pruebas. No te pediremos tarjeta, y te avisaremos con tiempo antes de cobrar nada.';
+  if (p.reason === 'pagado') return p.cancel ? `✓ Plan Familia activo hasta el <b>${fmtDate(p.until)}</b>. Está cancelado: no se renovará.`
+    : p.status === 'past_due' ? '⚠️ <b>No se ha podido cobrar la renovación.</b> Revisa la tarjeta en «Gestionar suscripción» para no perder el plan Familia.'
+    : `✓ <b>Plan Familia activo.</b>${p.until ? ` Se renueva el ${fmtDate(p.until)}.` : ''} ¡Gracias por apoyar Cuidamos!`;
+  if (p.reason === 'prueba') return `🎁 Estáis en la <b>prueba gratis del plan Familia</b>: ${p.daysLeft === 1 ? 'queda 1 día' : `quedan ${p.daysLeft} días`}.`;
+  return 'Vuestra prueba gratis ha terminado. Lo básico sigue siendo gratis; gastos, turnos y más de 3 familiares necesitan el plan Familia.';
+}
+const planNote = () => { const p = plan();
+  if (p.reason === 'pagado') return '';
+  return `<p class="muted" style="margin:14px 4px">Incluido en el plan Familia · ${p.reason === 'pruebas' ? '<b>gratis mientras Cuidamos está en pruebas</b>'
+    : `<b>prueba gratis: ${p.daysLeft === 1 ? 'queda 1 día' : `quedan ${p.daysLeft} días`}</b>`}. <a href="#" class="planLink">Ver precios</a></p>`; };
+// Pantalla en lugar de Gastos o Turnos cuando no hay plan
+function paywall(what) {
+  return `<div class="card" style="text-align:center;padding:26px 18px;margin-top:12px">
+    <div style="font-size:34px">${what === 'gastos' ? '🧾' : '🗓️'}</div>
+    <h3 style="margin:8px 0 6px">${what === 'gastos' ? 'Gastos compartidos' : 'Turnos de la familia'} es del plan Familia</h3>
+    <p class="muted" style="margin:0 0 14px">Vuestra prueba gratis ha terminado. Lo apuntado sigue guardado: al suscribiros vuelve a aparecer.<br>3,99 €/mes por familia: lo paga uno y lo usan todos.</p>
+    <button class="btn planLink" style="width:100%">Ver el plan Familia</button></div>`;
+}
+function needPro(what) { if (plan().pro) return false; toast(`${what} es del plan Familia`); planSheet(); return true; }
+function payUrl(link) {
+  const u = new URL(link);
+  u.searchParams.set('client_reference_id', sync.familyId);
+  if (sync.user?.email) u.searchParams.set('prefilled_email', sync.user.email);
+  return u.toString();
+}
 function planSheet() {
+  const p = plan(), canPay = !!(PLANS.monthlyLink || PLANS.yearlyLink);
+  const buy = p.reason === 'pagado' ? (PLANS.portalLink ? '<button class="btn ghost block" id="portal">Gestionar o cancelar la suscripción</button>' : '')
+    : !canPay ? '<p class="muted" style="text-align:center">Pronto podréis suscribiros desde aquí.</p>'
+    : !sync.familyId ? '<p class="muted">Para suscribiros, primero conectad la familia: así el plan vale para todos.</p><button class="btn block" id="connect">Compartir con la familia</button>'
+    : `${PLANS.yearlyLink ? '<button class="btn block" id="buyY">Suscribirse por 29 € al año</button>' : ''}
+       ${PLANS.monthlyLink ? '<button class="btn ghost block" id="buyM" style="margin-top:8px">O 3,99 € al mes</button>' : ''}
+       <p class="muted" style="font-size:13px;text-align:center">Pago seguro con Stripe. Cancelas cuando quieras.</p>`;
   openSheet(`<h3>Plan y precio</h3>
-    <p class="card" style="margin-top:0">🎁 <b>Ahora mismo todo es gratis</b> mientras Cuidamos está en pruebas. No te pediremos tarjeta, y te avisaremos con tiempo antes de cobrar nada.</p>
+    <p class="card" style="margin-top:0">${planStatusText(p)}</p>
     <div class="card plan"><b>Gratis, para siempre</b>
       <ul><li>Medicación con avisos y quién dio cada toma</li><li>Diario e instrucciones para quien cuida</li><li>Citas médicas</li>
       <li>Modo cuidadora y hoja para la nevera</li><li>Hasta 3 familiares</li></ul></div>
@@ -700,12 +751,26 @@ function planSheet() {
       <div style="margin-top:6px"><span class="price">3,99 €</span> <span class="muted">al mes por familia</span> · o <b>29 € al año</b> <span class="muted">(ahorras un 39 %)</span></div>
       <ul><li>Todo lo gratuito</li><li>Gastos compartidos y quién debe a quién</li><li>Calendario de turnos</li><li>Familiares ilimitados</li></ul>
       <p class="muted" style="margin:8px 0 0">Entre 4 hermanos sale a <b>menos de 1 € al mes</b> cada uno. Menos que un café.</p></div>
-    <div class="actions"><button class="btn" id="ok">Entendido</button></div>`,
-  sh => { sh.querySelector('#ok').onclick = closeSheet; });
+    ${buy}
+    <div class="actions"><button class="btn ${p.reason === 'pagado' || !canPay ? '' : 'ghost'}" id="ok">${p.reason === 'pagado' || !canPay ? 'Entendido' : 'Ahora no'}</button></div>`,
+  sh => {
+    sh.querySelector('#ok').onclick = closeSheet;
+    const go = link => { location.href = payUrl(link); };
+    const on = (id, fn) => { const el = sh.querySelector('#' + id); if (el) el.onclick = fn; };
+    on('buyY', () => go(PLANS.yearlyLink)); on('buyM', () => go(PLANS.monthlyLink));
+    on('connect', () => { closeSheet(); accountSheet(); });
+    on('portal', () => { const u = new URL(PLANS.portalLink); if (sync.user?.email) u.searchParams.set('prefilled_email', sync.user.email); window.open(u, '_blank'); });
+  });
+}
+// Vuelta de Stripe tras pagar: el webhook tarda unos segundos en apuntarlo
+async function afterPayment() {
+  toast('¡Gracias! Activando el plan Familia…');
+  for (let i = 0; i < 8; i++) { await refreshPlan(); if (plan().reason === 'pagado') return toast('Plan Familia activado ✓'); await new Promise(r => setTimeout(r, 3000)); }
+  toast('El pago está hecho; el plan se activará en unos minutos');
 }
 
 /* ---------- Opiniones ---------- */
-const APP_VERSION = '2026-12-08';
+const APP_VERSION = '2026-12-09';
 function feedbackSheet() {
   let rating = 0;
   openSheet(`<h3>Danos tu opinión</h3>
@@ -966,7 +1031,7 @@ function familySheet() {
 }
 
 function connectedSheet() {
-  enablePush();
+  enablePush(); refreshPlan();
   const link = location.href.split('#')[0];
   openSheet(`<h3>Familia conectada ✓</h3>
     <p class="muted" style="margin-top:0">Pasa este código a tus hermanos o a quien ayude. Se instalan la app, entran con su email y lo escriben.</p>
@@ -990,7 +1055,7 @@ function connectedSheet() {
   });
 }
 
-function afterJoin() { render(); whoAmI(); enablePush(); }
+function afterJoin() { render(); whoAmI(); enablePush(); refreshPlan(); }
 function whoAmI() {
   openSheet(`<h3>¿Quién eres tú?</h3><p class="muted" style="margin-top:0">Así sabremos quién da cada toma y quién paga cada gasto.</p>
     ${S.members.map(m => `<button class="card row" style="width:100%;cursor:pointer;text-align:left" data-me="${m.id}">${avatar(m.id)}<span class="grow">${esc(m.name)}</span>${m.id === S.me ? '✓' : ''}</button>`).join('')}
@@ -999,6 +1064,7 @@ function whoAmI() {
     sh.querySelectorAll('[data-me]').forEach(b => b.onclick = () => { S.me = b.dataset.me; saveLocal(); closeSheet(); render(); enablePush(); });
     sh.querySelector('#addMe').onclick = () => {
       const v = sh.querySelector('#newMe').value.trim(); if (!v) return;
+      if (S.members.length >= 3 && needPro('Tener más de 3 familiares')) return;
       const used = S.members.map(m => m.color), id = uid();
       S.members.push({ id, name: v, color: COLORS.find(c => !used.includes(c)) || COLORS[S.members.length % COLORS.length] });
       S.me = id; save(); closeSheet(); render();
@@ -1008,8 +1074,12 @@ function whoAmI() {
 
 render(); checkDoses();
 if (window.CUIDAMOS_CONFIG) window.CUIDAMOS_CONFIG.uploadLocalOnLogin = () => hasLocalData();
-sync.start().then(() => {
+if (S.setup && !S.since) { S.since = new Date().toISOString(); saveLocal(); }
+addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshPlan(); });
+sync.start().then(async () => {
   render();
+  await refreshPlan();
+  if (new URLSearchParams(location.search).get('pago') === 'ok') { history.replaceState(null, '', location.pathname); afterPayment(); }
   enablePush().then(ok => { if (!ok && S.pushOn) { S.pushOn = false; saveLocal(); } });
   if (sync.familyId && location.hash.includes('access_token')) { history.replaceState(null, '', location.pathname); afterJoin(); }
   else if (sync.user && !sync.familyId) { history.replaceState(null, '', location.pathname); familySheet(); }
