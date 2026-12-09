@@ -20,6 +20,7 @@ App web instalable (PWA) para que una familia coordine el cuidado de una persona
 - **Avisos con la app cerrada** (Web Push): al activar los avisos con la familia conectada, el móvil se suscribe. Cada minuto `pg_cron` llama a la Edge Function `avisos` (`supabase/functions/avisos/index.ts`), que mira qué tomas tocan y no están marcadas y avisa a toda la familia una sola vez. Las claves VAPID las crea la función y se guardan en una tabla que nadie más puede leer. SQL en `supabase/003-avisos-push.sql`, ya ejecutado; la función está desplegada sin «Verify JWT». En iPhone sólo funciona con la app añadida a la pantalla de inicio (iOS 16.4 o posterior).
 - **Opiniones**: botón «Danos tu opinión» (nota del 1 al 5 y comentario). Se guarda en la tabla `feedback`.
 - **Página de presentación** (`conoce/`): explica la app y recoge emails de quien quiere ayuda para empezar (tabla `leads`, con `source` sacado de `?ref=`). Las dos tablas sólo admiten escribir; se leen en Supabase → Table Editor. SQL en `supabase/004-interesados-y-opiniones.sql`, ya ejecutado.
+- **Plan Familia** (Stripe): prueba gratis de 14 días desde que se crea la familia; después gastos, turnos y más de 3 familiares piden suscripción (3,99 €/mes o 29 €/año, la paga uno y vale para toda la familia). Se paga con Payment Links de Stripe (`client_reference_id` = id de la familia) y la Edge Function `stripe-webhook` (sin «Verify JWT», comprueba la firma de Stripe) apunta el estado en la tabla `subscriptions`. SQL en `supabase/005-suscripciones.sql`, ya ejecutado. Se configura en `config.js` → `plans`; con `enforce: false` todo sigue gratis. El bloqueo es sólo en la app. Pasos en `lanzamiento/4-cobrar-con-stripe.md` (fuera del repo).
 - **Plan y precio**: gratis para siempre lo básico; plan Familia 3,99 €/mes o 29 €/año. Por ahora sólo informa: todo es gratis mientras está en pruebas.
 
 Sin `config.js` relleno, la app funciona igual pero sólo en ese móvil.
@@ -44,5 +45,5 @@ Sin `config.js` relleno, la app funciona igual pero sólo en ese móvil.
 
 ## Lo que falta para cobrar
 1. **SMTP propio** para los emails de acceso (ver arriba).
-2. **Cobrar** con Stripe Checkout (3,99 €/mes o 29 €/año por familia) y bloquear gastos, turnos y más de 3 familiares para quien no pague. La pantalla de precios ya existe.
+2. **Conectar Stripe**: crear la cuenta, poner `STRIPE_SECRET_KEY` y `STRIPE_WEBHOOK_SECRET` en los secretos de Supabase, crear producto, Payment Links, webhook y portal, y rellenar `config.js` → `plans`. Probar en modo test; antes de cobrar de verdad, alta fiscal y textos legales.
 3. **Validar**: 10 familias reales usándola 2 semanas antes de invertir más.
