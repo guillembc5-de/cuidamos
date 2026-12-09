@@ -1,5 +1,5 @@
 // Service worker: deja la app disponible sin conexión.
-const CACHE = 'cuidamos-v8';
+const CACHE = 'cuidamos-v9';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon.svg', './sync.js', './config.js'];
 
 self.addEventListener('install', e => {

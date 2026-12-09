@@ -735,7 +735,8 @@ function payUrl(link) {
   return u.toString();
 }
 function planSheet() {
-  const p = plan(), canPay = !!(PLANS.monthlyLink || PLANS.yearlyLink);
+  // Mientras no se cobra (enforce: false) los botones sólo salen en un móvil de pruebas: abre la app con ?probarpago=1
+  const p = plan(), canPay = !!(PLANS.monthlyLink || PLANS.yearlyLink) && (PLANS.enforce || localStorage.getItem('cuidamos:probarPago') === '1');
   const buy = p.reason === 'pagado' ? (PLANS.portalLink ? '<button class="btn ghost block" id="portal">Gestionar o cancelar la suscripción</button>' : '')
     : !canPay ? '<p class="muted" style="text-align:center">Pronto podréis suscribiros desde aquí.</p>'
     : !sync.familyId ? '<p class="muted">Para suscribiros, primero conectad la familia: así el plan vale para todos.</p><button class="btn block" id="connect">Compartir con la familia</button>'
@@ -1075,6 +1076,8 @@ function whoAmI() {
 render(); checkDoses();
 if (window.CUIDAMOS_CONFIG) window.CUIDAMOS_CONFIG.uploadLocalOnLogin = () => hasLocalData();
 if (S.setup && !S.since) { S.since = new Date().toISOString(); saveLocal(); }
+{ const q = new URLSearchParams(location.search).get('probarpago');
+  if (q !== null) { if (q === '0') localStorage.removeItem('cuidamos:probarPago'); else localStorage.setItem('cuidamos:probarPago', '1'); history.replaceState(null, '', location.pathname); } }
 addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshPlan(); });
 sync.start().then(async () => {
   render();

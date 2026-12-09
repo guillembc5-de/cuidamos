@@ -11,8 +11,8 @@ window.CUIDAMOS_CONFIG = {
   plans: {
     enforce: false,       // false = todo gratis (fase de pruebas). true = gastos, turnos y +3 familiares piden el plan Familia
     trialDays: 14,        // días gratis desde que se crea la familia
-    monthlyLink: '',      // https://buy.stripe.com/…  (3,99 €/mes)
-    yearlyLink: '',       // https://buy.stripe.com/…  (29 €/año)
-    portalLink: '',       // https://billing.stripe.com/p/login/…  (para gestionar o cancelar)
+    monthlyLink: 'https://buy.stripe.com/test_dRm6oG0Xm238esTcZQgQE01', // 3,99 €/mes (MODO PRUEBA)
+    yearlyLink: 'https://buy.stripe.com/test_6oUbJ08pO4bg2Kb0d4gQE00',  // 29 €/año (MODO PRUEBA)
+    portalLink: 'https://billing.stripe.com/p/login/test_6oUbJ08pO4bg2Kb0d4gQE00', // gestionar o cancelar (MODO PRUEBA)
   },
 };
